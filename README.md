@@ -8,10 +8,59 @@
 
 </div>
 
+## Whisper for local use
+
+NovaWhisper is a build of Whisper meant to run **on your own computer**. Out
+of the box, speech is recognized by a local Whisper model (faster-whisper on
+Windows and Linux, MLX on Apple Silicon): your voice and your transcripts stay
+on the machine, there is no account or subscription, and dictation keeps
+working without an internet connection.
+
+What that asks of the computer:
+
+- **Python 3.11 or newer** for the speech engine (the app's *Local models*
+  page checks this and gives the exact install commands).
+- **An NVIDIA graphics card** is recommended on Windows: `large-v3` runs
+  faster than real time on an RTX 3060 (12 GB). Without one, use CPU mode
+  with the `small` model.
+- **Disk space**: roughly 2–3 GB for the engine with CUDA libraries, plus the
+  model — `large-v3` ≈ 3 GB, `large-v3-turbo` ≈ 1.6 GB, `small` ≈ 0.5 GB.
+
+The app goes online only for these, and nothing else:
+
+| When | Where | Why |
+|---|---|---|
+| First start of a model | Hugging Face | One-time download of the Whisper model |
+| A minute after start, then every 6 hours | GitHub | Checks whether a newer release exists; downloads nothing |
+| Only if you turn it on | Deepgram | Cloud recognition — when the provider is **Deepgram**, or it is **Auto** and `DEEPGRAM_API_KEY` is set |
+| Only if you turn it on | Anthropic | **Full polish (LLM)** with `ANTHROPIC_API_KEY` set; the default polish is rule-based and local |
+
+To be certain nothing leaves the machine, set the provider to **Local Whisper**
+and keep AI polish on **Remove fillers** or **Off**.
+
+## What it can do
+
+- Dictate into any program: press a global hotkey, speak, press it again —
+  the text is inserted at the cursor.
+- Recognize about a hundred languages locally, with auto-detection.
+- Clean up the transcript: filler words, repeated words, capitalization,
+  final punctuation.
+- Keep your spelling of names and terms with a personal dictionary, and
+  expand spoken snippets into longer text.
+- Keep the last 20 transcripts in the Voice clipboard, and copy the latest
+  one with its own hotkey.
+- Show an optional recording overlay with the live text.
+- Work from the tray and manage its own speech server.
+- Walk you through installing the packages and models it needs, and tell you
+  when a new version is out.
+
+**How to use it: [docs/USAGE.md](docs/USAGE.md)** — first start, the packages
+and models that get installed, everyday dictation, settings, troubleshooting.
+
 ## Why this project
 
 Typing breaks your train of thought. NovaWhisper lets you dictate instead:
-hold a global hotkey, speak in any application, and a polished transcript is
+press a global hotkey, speak in any application, and a polished transcript is
 inserted exactly where your cursor is — no copy-pasting between a separate
 dictation app and the one you're actually using.
 
@@ -77,6 +126,10 @@ cargo run -p whispr-desktop
 Then in Settings: pick a microphone, language, STT provider, and hotkey, save,
 and wait for the gateway status to turn ready.
 
+No build tools? On Windows, download the portable `NovaWhisper-<version>.exe`
+from the [releases page](https://github.com/DmitryGrigorov/NovaWhisper/releases);
+its **Local models** page walks you through Python and the model setup.
+
 This covers the common case only. For a clean-machine Windows/CUDA walkthrough,
 macOS Apple Silicon setup, Linux system packages, self-contained installers,
 and troubleshooting, see **[docs/INSTALL.md](docs/INSTALL.md)**.
@@ -102,6 +155,7 @@ cd server/gateway && ./.venv/bin/python -m pytest
 
 ## Documentation
 
+- [docs/USAGE.md](docs/USAGE.md) — user guide: what the app does, packages and models, everyday use
 - [docs/INSTALL.md](docs/INSTALL.md) — full platform setup, packaging, troubleshooting
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — stack rationale, roadmap, risk register
 - [docs/STRUCTURE.md](docs/STRUCTURE.md) — file map, runtime picture, invariants

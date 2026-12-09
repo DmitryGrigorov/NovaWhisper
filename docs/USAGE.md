@@ -1,0 +1,164 @@
+# Using NovaWhisper
+
+**English** · [Русский](USAGE.ru.md)
+
+How to set the app up, dictate with it, and what it installs on your computer.
+Build and packaging details are in [INSTALL.md](INSTALL.md).
+
+## What the app can do
+
+- **Dictate into any program.** Press a global hotkey, speak, press it again —
+  the text appears where your cursor is: editor, browser, messenger, terminal.
+- **Recognize speech on your own computer** with a local Whisper model. About
+  a hundred languages, including Russian and English, with auto-detection.
+- **Clean up the transcript**: remove "um / uh", collapse repeated words, fix
+  spacing, capitalization and the final punctuation mark.
+- **Keep your spelling.** A personal dictionary fixes the casing of names and
+  terms (`PostgreSQL`, not `postgresql`).
+- **Expand snippets.** Say a short trigger, get a long text — a signature, an
+  address, a link.
+- **Remember recent dictations.** The Voice clipboard keeps the last 20
+  transcripts; any of them can be copied again.
+- **Show a recording overlay (HUD)** with the live text, a Stop button and a
+  Copy button. Optional and draggable.
+- **Live in the tray.** The tray icon shows the state — a red dot while
+  recording, an amber one while the text is being recognized — and its menu
+  starts dictation, copies the latest transcript and restarts the server.
+- **Look after its own speech server.** It starts the server on launch, stops
+  it on exit and restarts it when you change the model.
+- **Tell you about new versions** without downloading anything by itself.
+
+## First start: packages and models
+
+The program file itself is small (about 11 MB) and contains neither Python
+nor the speech models. Before the first dictation the computer needs three
+things, installed once. The **Local models** page in the app checks each of
+them and shows what is still missing.
+
+### 1. Python
+
+Install [Python 3.11 or newer](https://www.python.org/downloads/). On Windows
+tick **Add python.exe to PATH** in the installer.
+
+### 2. The speech engine (Python packages)
+
+The app unpacks its engine to `%APPDATA%\whispr\gateway` and shows the
+commands to run in PowerShell — copy them from the **Local models** page. They
+create an isolated environment (`.venv`) in that folder and install packages
+into it; nothing is installed system-wide.
+
+| Set | What is installed | Size | Needed for |
+|---|---|---|---|
+| Base (`requirements.txt`) | `fastapi`, `uvicorn`, `websockets`, `httpx`, `anthropic`, `pytest` | tens of MB | The speech server itself |
+| Whisper (`requirements-faster.txt`) | `faster-whisper` with `ctranslate2`, `huggingface-hub`, `tokenizers`, `onnxruntime`, `av` | a few hundred MB | Recognition on the CPU |
+| NVIDIA libraries (`requirements-local.txt`) | the Whisper set plus `nvidia-cublas-cu12` and `nvidia-cudnn-cu12` | about 2–3 GB in total | Recognition on an NVIDIA card |
+
+Choose **GPU** on the guide page if you have an NVIDIA card with a current
+driver (a separate CUDA Toolkit is not needed), otherwise **CPU**. On Apple
+Silicon the guide installs `mlx-whisper` instead.
+
+### 3. The Whisper model
+
+The model is downloaded automatically from Hugging Face the first time the
+server starts with it, and is reused afterwards. Keep the app open until the
+indicator in the top right corner says **Ready**.
+
+| Model | Download | Use it when |
+|---|---|---|
+| Large v3 | ≈ 3 GB | You want the best accuracy and have an NVIDIA card with 6+ GB of memory |
+| Large v3 Turbo | ≈ 1.6 GB | You want speed with almost the same quality |
+| Small | ≈ 0.5 GB | CPU mode or a card with little memory |
+
+Models are stored in `%USERPROFILE%\.cache\huggingface\hub`, one
+`models--…` folder per model. Switching the model in **Speech engine**
+downloads the new one; the old one stays until you delete its folder.
+
+If the automatic download stalls, download the model by hand from the engine
+folder:
+
+```powershell
+cd "$env:APPDATA\whispr\gateway"
+$env:HF_HUB_DISABLE_XET = "1"
+.\.venv\Scripts\python.exe -c "from faster_whisper import download_model; print(download_model('large-v3'))"
+```
+
+### 4. Settings and start
+
+On the **Local models** page press **Fill in these settings**, then **Save
+Changes**, then **Start server**. Recommended values:
+
+| | NVIDIA card | CPU only |
+|---|---|---|
+| Provider | Local Whisper | Local Whisper |
+| Device | CUDA | CPU |
+| Compute type | float16 | int8 |
+| Model | Large v3 Turbo or Large v3 | Small |
+
+## Everyday use
+
+1. Start NovaWhisper. It sits in the tray; the window can be closed.
+2. Click into any text field.
+3. Press **Ctrl+Shift+Space** and speak.
+4. Press **Ctrl+Shift+Space** again. The text is recognized and inserted.
+
+Other ways to do the same: the **Start Dictation** button on the Home page,
+*Start/Stop Dictation* in the tray menu, or the Stop button on the HUD.
+
+**Ctrl+Alt+C** copies the latest transcript to the clipboard — useful when the
+cursor was in the wrong place.
+
+## Settings
+
+| Page | What is there |
+|---|---|
+| **Home** | Start button, Voice clipboard, event log |
+| **Local models** | The setup guide with checks for Python, the graphics card and the engine |
+| **Dictation** | Both hotkeys, the microphone, the HUD |
+| **Text** | Language, cleanup mode, insertion method, dictionary, snippets |
+| **Speech engine** | Server controls, provider, model, device |
+| **System** | Version and update check |
+
+The **RU / EN** switch at the bottom of the sidebar changes the language of the window, the HUD and the tray menu at once.
+
+Changes apply after **Save Changes**. Changing the model or device restarts
+the speech server.
+
+- **Hotkeys.** Click the field and press the combination. Delete or Backspace
+  clears it.
+- **Language.** Auto-detect works; choosing the language you actually speak is
+  more reliable for short phrases.
+- **AI polish.** *Off* gives the raw transcript. *Remove fillers* (default)
+  cleans it up by rules on your computer. *Full polish (LLM)* rewrites the text
+  with a cloud model and needs `ANTHROPIC_API_KEY`; without the key it falls
+  back to the rules.
+- **Insertion.** *Auto* is right for almost every program. *Clipboard paste*
+  puts the text in through the clipboard and restores what was there. *Type
+  keystrokes* is slower but works where pasting is blocked. **Test insertion**
+  tries the chosen method.
+- **Personal dictionary.** One term per line, spelled the way you want it.
+- **Snippets.** One per line: `spoken trigger :: text`, with `\n` for a line
+  break. Example: `my signature :: Best regards,\nDmitry`.
+
+## Updating and removing
+
+- **Update**: replace the program file with the new one. The engine folder,
+  its packages, the models and your settings are kept.
+- **Free disk space**: delete unused `models--…` folders from
+  `%USERPROFILE%\.cache\huggingface\hub`.
+- **Remove everything**: quit the app from the tray, then delete the program
+  file, `%APPDATA%\whispr` (settings, engine, packages, log) and the model
+  folders.
+
+## If something does not work
+
+| What you see | What to do |
+|---|---|
+| "Needs attention" in the top right corner | Open **Local models**: the red or yellow mark shows the missing step |
+| The server does not start | Read the last lines of `%APPDATA%\whispr\gateway.log` |
+| `cublas64_12.dll` or `cudnn64_9.dll` is missing | Run the GPU commands from **Local models** again, then **Restart server** |
+| Recognition is very slow | The model is running on the CPU: set Device to CUDA, or switch to the Small model |
+| The text is not inserted | Try **Clipboard paste** or **Type keystrokes** on the Text page; use Ctrl+Alt+C to get the text meanwhile |
+| The hotkey does nothing | Another program holds the combination — set a different one on the Dictation page |
+| Windows warns on first start | The build is not signed: **More info → Run anyway** |
+
+More cases are in the Troubleshooting section of [INSTALL.md](INSTALL.md).

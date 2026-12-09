@@ -46,6 +46,9 @@ pub struct AppConfig {
     pub whisper_device: String,
     /// Whisper compute type: "default" | "float16" | "int8_float16" | "int8".
     pub whisper_compute: String,
+    /// Interface language: "en" | "ru". Empty until the settings window
+    /// picks one from the system language on first run.
+    pub ui_language: String,
     pub dictionary: Vec<String>,
     pub snippets: Vec<Snippet>,
 }
@@ -69,6 +72,7 @@ impl Default for AppConfig {
             whisper_model: "large-v3".into(),
             whisper_device: "auto".into(),
             whisper_compute: "default".into(),
+            ui_language: String::new(),
             dictionary: Vec::new(),
             snippets: Vec::new(),
         }

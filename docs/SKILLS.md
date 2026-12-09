@@ -136,6 +136,25 @@ the bundled gateway on launch and kills it on quit (`src-tauri/src/gateway.rs`).
 5. Discovery order lives in `gateway.rs::find_launch` — keep README's list in
    sync if you change it.
 
+## Recipe: publish a portable Windows release
+
+One executable, no installer; the gateway sources travel inside it and the
+in-app **Local models** guide walks the user through Python + `pip install`.
+
+1. Bump `version` under `[workspace.package]` in the root `Cargo.toml` (the
+   only place the version lives) and commit.
+2. `scripts\release.ps1` — runs the Rust and gateway tests, builds the
+   release profile, and copies the exe to `release\NovaWhisper-<version>.exe`
+   (`release/` is gitignored). Quit a running `target\release` build first.
+3. Write the notes in English to `release\notes-<version>.md`.
+4. Only when the user agrees to publish: push `main`, then
+   `scripts\release.ps1 -SkipTests -Publish` — it refuses a dirty tree or a
+   HEAD that is not on `origin/main`, then runs `gh release create v<version>`.
+
+Running copies learn about the release from the GitHub API (checked a minute
+after start and every six hours) and show a notice; nothing is downloaded
+automatically. The build is unsigned, so SmartScreen warns on first start.
+
 ## Recipe: wire VAD auto-stop
 
 `core/src/vad.rs` is complete and tested; the gap is plumbing. In
@@ -161,9 +180,9 @@ feeds each chunk to a `Vad` instance, forwards it to a new channel consumed by
 
 | Symptom | Where to look |
 |---|---|
-| Managed gateway won't start | `gateway:` lines in the Settings event log; `config_dir/whispr/gateway.log` (truncated per spawn); discovery order in `gateway.rs::find_launch` |
+| Managed gateway won't start | Settings → **Local models** shows what is missing (Python, driver, venv); `gateway:` lines in the Settings event log (Home page); `config_dir/whispr/gateway.log` (truncated per spawn); discovery order in `gateway.rs::find_launch` |
 | Gateway killed my manual uvicorn | It can't — externally started gateways are detected via `/healthz` and never stopped; if the port answers, the app adopts it |
-| No partials in HUD | Settings-window event log (bottom) shows every `whispr://event`; gateway log for the WS session; `RUST_LOG=debug cargo run -p whispr-desktop` |
+| No partials in HUD | Settings-window event log (Home page) shows every `whispr://event`; gateway log for the WS session; `RUST_LOG=debug cargo run -p whispr-desktop` |
 | Pipeline works in CLI but not desktop | Difference is capture + insertion: check mic device (`--mic` CLI flag) and insertion errors in the event log |
 | Final never arrives | Provider didn't push the `None` sentinel, or `finish()` hangs — add gateway logging; client gives up after 15 s (`final_timeout` in `client.rs`) |
 | Gateway 500s | `uvicorn ... --log-level debug`; every session error is logged with traceback |

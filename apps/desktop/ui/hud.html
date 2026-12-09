@@ -60,6 +60,26 @@
   const copyButton = document.getElementById("copy");
   let latestTranscript = "";
 
+  // Interface language follows AppConfig.ui_language (set in the settings
+  // window); it is re-read at the start of every recording.
+  const RU = {
+    "Listening…": "Слушаю…", "Transcribing…": "Распознаю…", "Stop": "Стоп", "Copy": "Копировать",
+    "Copied": "Скопировано", "⚠ Could not copy transcript": "⚠ Не удалось скопировать текст",
+    "(nothing heard)": "(ничего не услышано)",
+  };
+  let uiLang = "en";
+  const tr = (text) => (uiLang === "ru" ? RU[text] ?? text : text);
+  async function loadLanguage() {
+    try {
+      uiLang = (await invoke("get_config")).ui_language === "ru" ? "ru" : "en";
+    } catch (_) {
+      // Keep the current language.
+    }
+    stopButton.textContent = tr("Stop");
+    copyButton.textContent = tr("Copy");
+  }
+  loadLanguage();
+
   // Explicitly start native window dragging. The data attribute is retained
   // as the declarative Tauri drag region and as a no-JS fallback.
   document.body.addEventListener("mousedown", (event) => {
@@ -70,7 +90,7 @@
 
   stopButton.addEventListener("click", async () => {
     stopButton.disabled = true;
-    textEl.textContent = "Transcribing…";
+    textEl.textContent = tr("Transcribing…");
     try {
       await invoke("toggle_dictation");
     } catch (error) {
@@ -82,10 +102,10 @@
     if (!latestTranscript) return;
     try {
       await navigator.clipboard.writeText(latestTranscript);
-      copyButton.textContent = "Copied";
-      setTimeout(() => { copyButton.textContent = "Copy"; }, 1200);
+      copyButton.textContent = tr("Copied");
+      setTimeout(() => { copyButton.textContent = tr("Copy"); }, 1200);
     } catch (error) {
-      textEl.textContent = "⚠ Could not copy transcript";
+      textEl.textContent = tr("⚠ Could not copy transcript");
     }
   });
 
@@ -97,9 +117,12 @@
         if (payload.recording) {
           latestTranscript = "";
           copyButton.disabled = true;
-          textEl.textContent = "Listening…";
+          textEl.textContent = tr("Listening…");
+          loadLanguage().then(() => {
+            if (!latestTranscript) textEl.textContent = tr("Listening…");
+          });
         } else if (!latestTranscript) {
-          textEl.textContent = "Transcribing…";
+          textEl.textContent = tr("Transcribing…");
         }
         break;
       case "partial":
@@ -109,7 +132,7 @@
         break;
       case "final":
         latestTranscript = payload.text || "";
-        textEl.textContent = latestTranscript || "(nothing heard)";
+        textEl.textContent = latestTranscript || tr("(nothing heard)");
         copyButton.disabled = !latestTranscript;
         stopButton.disabled = true;
         dot.className = "idle";
