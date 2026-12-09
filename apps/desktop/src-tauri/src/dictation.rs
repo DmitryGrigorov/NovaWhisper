@@ -104,16 +104,14 @@ pub fn set_tray_status(app: &AppHandle, status: TrayStatus) {
     let Some(tray) = app.tray_by_id("whispr-tray") else {
         return;
     };
+    let text = crate::lang::tray_text(&AppConfig::load().ui_language);
     let (icon, tooltip) = match status {
-        TrayStatus::Idle => (
-            app.default_window_icon().cloned(),
-            "Whispr — voice to text anywhere",
+        TrayStatus::Idle => (app.default_window_icon().cloned(), text.tooltip_idle),
+        TrayStatus::Recording => (Some(dot_icon([0xE5, 0x3E, 0x3E])), text.tooltip_recording),
+        TrayStatus::Transcribing => (
+            Some(dot_icon([0xF0, 0xA8, 0x2E])),
+            text.tooltip_transcribing,
         ),
-        TrayStatus::Recording => (
-            Some(dot_icon([0xE5, 0x3E, 0x3E])),
-            "Whispr — recording… (press the hotkey to stop)",
-        ),
-        TrayStatus::Transcribing => (Some(dot_icon([0xF0, 0xA8, 0x2E])), "Whispr — transcribing…"),
     };
     if let Some(icon) = icon {
         let _ = tray.set_icon(Some(icon));

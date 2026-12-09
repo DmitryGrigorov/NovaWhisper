@@ -2,6 +2,8 @@
 
 mod dictation;
 mod gateway;
+mod lang;
+mod local_setup;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -41,6 +43,9 @@ fn save_config(app: AppHandle, config: AppConfig) -> Result<(), String> {
         || previous.whisper_model != config.whisper_model
         || previous.whisper_device != config.whisper_device
         || previous.whisper_compute != config.whisper_compute;
+    if previous.ui_language != config.ui_language {
+        lang::apply_tray_language(&app, &config.ui_language);
+    }
     if gateway_changed {
         gateway::restart(&app);
     }
@@ -70,6 +75,37 @@ fn stop_gateway(app: AppHandle) -> Result<(), String> {
     } else {
         Err("No app-managed gateway is running. External gateways are never stopped.".into())
     }
+}
+
+/// Setup-guide data. When no gateway is available any other way, this also
+/// unpacks the gateway sources embedded in the executable so the guide's
+/// commands have a folder to run in.
+#[tauri::command]
+async fn local_setup_info(app: AppHandle) -> Result<local_setup::LocalSetupInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let gateway = gateway::describe_launch(&app);
+        if gateway.is_none() {
+            if let Some(dir) = local_setup::user_gateway_dir() {
+                local_setup::unpack_sources(&dir)
+                    .map_err(|e| format!("could not write {}: {e}", dir.display()))?;
+            }
+        }
+        Ok(local_setup::info(gateway))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Opens one of the guide's fixed pages (releases, Python, NVIDIA drivers).
+#[tauri::command]
+fn open_link(key: String) -> Result<(), String> {
+    local_setup::open_link(&key)
+}
+
+/// True when `latest` (a release tag) is newer than this build.
+#[tauri::command]
+fn is_newer_version(latest: String) -> bool {
+    local_setup::is_newer(&latest, local_setup::VERSION)
 }
 
 #[tauri::command]
@@ -150,7 +186,10 @@ fn main() {
             restart_gateway,
             stop_gateway,
             hide_hud,
-            test_insert
+            test_insert,
+            local_setup_info,
+            open_link,
+            is_newer_version
         ])
         .setup(|app| {
             let handle = app.handle();
@@ -158,11 +197,12 @@ fn main() {
             let settings =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                     .title("Whispr")
-                    // Keep the initial window inside a 768 px-tall Windows
-                    // work area (title bar + taskbar included). The settings
-                    // page scrolls instead of growing beyond the screen.
-                    .inner_size(600.0, 660.0)
-                    .min_inner_size(480.0, 520.0)
+                    // Sidebar + one page of cards. Keep the initial window
+                    // inside a 768 px-tall Windows work area (title bar +
+                    // taskbar included); pages scroll instead of growing.
+                    // Below 700 px wide the sidebar turns into a tab strip.
+                    .inner_size(920.0, 660.0)
+                    .min_inner_size(520.0, 520.0)
                     .center()
                     .visible(true)
                     .build()?;
@@ -188,25 +228,21 @@ fn main() {
                 .visible(false)
                 .build()?;
 
-            let toggle_item =
-                MenuItem::with_id(app, "toggle", "Start/Stop Dictation", true, None::<&str>)?;
+            let cfg = AppConfig::load();
+            let text = lang::tray_text(&cfg.ui_language);
+            let toggle_item = MenuItem::with_id(app, "toggle", text.toggle, true, None::<&str>)?;
             let settings_item =
-                MenuItem::with_id(app, "settings", "Settings windows…", true, None::<&str>)?;
-            let copy_latest_item = MenuItem::with_id(
-                app,
-                "copy-latest",
-                "Copy Latest Transcript",
-                true,
-                None::<&str>,
-            )?;
+                MenuItem::with_id(app, "settings", text.settings, true, None::<&str>)?;
+            let copy_latest_item =
+                MenuItem::with_id(app, "copy-latest", text.copy_latest, true, None::<&str>)?;
             let gateway_item = MenuItem::with_id(
                 app,
                 "restart-gateway",
-                "Restart Gateway",
+                text.restart_gateway,
                 true,
                 None::<&str>,
             )?;
-            let quit_item = MenuItem::with_id(app, "quit", "Quit Whispr", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", text.quit, true, None::<&str>)?;
             let menu = Menu::with_items(
                 app,
                 &[
@@ -221,7 +257,7 @@ fn main() {
             TrayIconBuilder::with_id("whispr-tray")
                 .icon(app.default_window_icon().unwrap().clone())
                 .menu(&menu)
-                .tooltip("Whispr — voice to text anywhere")
+                .tooltip(text.tooltip_idle)
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "toggle" => {
                         let app = app.clone();
@@ -244,6 +280,15 @@ fn main() {
                     _ => {}
                 })
                 .build(app)?;
+
+            // Keep the items so their labels can follow a language change.
+            app.manage(lang::TrayMenu {
+                toggle: toggle_item,
+                settings: settings_item,
+                copy_latest: copy_latest_item,
+                restart_gateway: gateway_item,
+                quit: quit_item,
+            });
 
             let cfg = AppConfig::load();
             if let Err(e) = register_hotkeys(handle, &cfg) {

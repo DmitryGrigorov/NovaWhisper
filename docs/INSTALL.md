@@ -21,6 +21,32 @@ Windows 11 is the primary supported Windows target. Linux builds are supported
 with the limitations described below; macOS builds are supported on Apple
 Silicon using the steps below.
 
+## Windows: portable release (no build tools)
+
+Download `NovaWhisper-<version>.exe` from the
+[releases page](https://github.com/DmitryGrigorov/NovaWhisper/releases) and
+run it. It is one file with no installer; the build is unsigned, so
+SmartScreen asks for **More info → Run anyway** on first start.
+
+The executable does not contain Python or the Whisper models. On first start
+it opens **Local models** in the Settings window, a step-by-step guide (English
+or Russian) that checks this PC and tells you what is left:
+
+1. Install [Python 3.11 or newer](https://www.python.org/downloads/) with
+   **Add python.exe to PATH**.
+2. For GPU recognition, have a current NVIDIA driver. No CUDA Toolkit needed.
+3. Copy the commands from the guide into PowerShell. They create a virtual
+   environment in `%APPDATA%\whispr\gateway` — the app has already unpacked
+   the gateway there — and install its packages (about 2–3 GB with CUDA
+   libraries, a few hundred MB for CPU only).
+4. Press **Fill in these settings**, then **Save Changes**.
+5. Press **Start server**. The first start downloads the chosen model
+   (`large-v3` ≈ 3 GB, `large-v3-turbo` ≈ 1.6 GB, `small` ≈ 0.5 GB).
+
+Updating is replacing the exe with a newer one: the app refreshes the gateway
+files in `%APPDATA%\whispr\gateway` and keeps the virtual environment. The
+app shows a notice when a newer release exists; it downloads nothing itself.
+
 ## Windows installation from a clean PC
 
 ### 1. Install prerequisites
@@ -178,8 +204,9 @@ Installers land in `target/release/bundle/`. Notes:
   app also finds the sidecar next to its own executable.
 - Gateway discovery order at startup: `WHISPR_GATEWAY_BIN` env override →
   `whispr-gateway` next to the app executable or in the bundle resources →
-  repo `server/gateway` with its `.venv` → `python`/`python3` on PATH. If
-  nothing is found, the Settings event log says so.
+  repo `server/gateway` with its `.venv` → `python`/`python3` on PATH →
+  the per-user gateway in `%APPDATA%\whispr\gateway` set up through the
+  in-app **Local models** guide. If nothing is found, the app opens that guide.
 
 ## CPU fallback
 

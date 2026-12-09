@@ -9,7 +9,10 @@
 //! - Launch discovery order: `WHISPR_GATEWAY_BIN` env override → bundled
 //!   `whispr-gateway` binary next to the app executable or in the Tauri
 //!   resource dir (`gateway/…`, PyInstaller onedir layout supported) → repo
-//!   checkout (`server/gateway` + its `.venv`) → `python`/`python3` on PATH.
+//!   checkout (`server/gateway` + its `.venv`, or `python`/`python3` on PATH)
+//!   → the per-user gateway in `config_dir/whispr/gateway` that the in-app
+//!   local-models guide sets up (sources embedded in the exe, see
+//!   `local_setup.rs`; used only once its `.venv` exists).
 //! - Gateway stdout/stderr go to `config_dir/whispr/gateway.log` (truncated on
 //!   each spawn).
 
@@ -24,6 +27,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use whispr_core::AppConfig;
 
 use crate::dictation::EVENT;
+use crate::local_setup;
 
 /// Total time we wait for `/healthz` after spawning. The first run of a large
 /// Whisper model downloads several GB, so this is deliberately generous.
@@ -188,8 +192,8 @@ async fn ensure_inner(app: &AppHandle) {
         emit(
             app,
             "error",
-            "no gateway found: bundle whispr-gateway next to the app (scripts/build-gateway), \
-             keep the repo's server/gateway/.venv, or start the gateway manually"
+            "no gateway found: follow \"Local models setup\" at the top of Settings, \
+             put a whispr-gateway folder next to the app, or start a gateway manually"
                 .into(),
         );
         return;
@@ -452,11 +456,38 @@ fn find_launch(app: &AppHandle) -> Option<Launch> {
     if let Ok(cwd) = std::env::current_dir() {
         starts.push(cwd);
     }
-    let gateway_dir = find_repo_gateway(&starts)?;
-    Some(Launch::Uvicorn {
-        python: python_for(&gateway_dir),
-        gateway_dir,
-    })
+    if let Some(gateway_dir) = find_repo_gateway(&starts) {
+        return Some(Launch::Uvicorn {
+            python: python_for(&gateway_dir),
+            gateway_dir,
+        });
+    }
+
+    // 4. Per-user gateway prepared through the in-app local-models guide.
+    //    Usable only once the user has created its venv; the sources are
+    //    refreshed from the copy embedded in this build.
+    let gateway_dir = local_setup::user_gateway_dir()?;
+    let python = local_setup::venv_python(&gateway_dir);
+    if !python.is_file() {
+        return None;
+    }
+    if let Err(e) = local_setup::unpack_sources(&gateway_dir) {
+        tracing::warn!("gateway: could not refresh {}: {e}", gateway_dir.display());
+    }
+    gateway_dir
+        .join("app")
+        .join("main.py")
+        .is_file()
+        .then_some(Launch::Uvicorn {
+            python,
+            gateway_dir,
+        })
+}
+
+/// What the app would start right now, for the setup guide. `None` means no
+/// gateway is available yet.
+pub fn describe_launch(app: &AppHandle) -> Option<String> {
+    find_launch(app).map(|launch| launch.describe())
 }
 
 fn gateway_binary_candidates(dir: &Path) -> [PathBuf; 4] {

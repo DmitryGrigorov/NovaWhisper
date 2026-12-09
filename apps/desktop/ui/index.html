@@ -4,115 +4,138 @@
 <meta charset="utf-8" />
 <title>Whispr</title>
 <style>
-  :root { color-scheme: dark; height: 100%; }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; padding: 24px 28px 104px; font: 14px/1.5 system-ui, sans-serif;
-    min-height: 100%; overflow-y: auto; background: #14141f; color: #e8e8f0;
+  /* Layout follows a sidebar + cards pattern: navigation groups on the left,
+     one page of cards on the right, each setting a row with its label on the
+     left and its control on the right. */
+  :root {
+    color-scheme: dark;
+    --bg: #131316; --panel: #1b1b20; --card: #1b1b20; --line: #34343c; --line-soft: #2a2a31;
+    --text: #e5e4ec; --muted: #a3a2b1; --dim: #7d7c8b;
+    --accent: #b9bdff; --on-accent: #1f2256; --selected: #45475f; --field: #26262d;
   }
-  .app-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-  h1 { font-size: 22px; letter-spacing: -.02em; margin: 0 0 2px; }
-  .sub { color: #9a9ab0; margin: 0; font-size: 13px; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; display: grid; grid-template-columns: 232px minmax(0, 1fr); overflow: hidden;
+    font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    background: var(--bg); color: var(--text);
+  }
+
+  /* Sidebar */
+  .nav {
+    display: flex; flex-direction: column; min-height: 0; overflow-y: auto;
+    padding: 12px 10px 14px; background: var(--panel); border-right: 1px solid var(--line-soft);
+  }
+  .nav-group {
+    padding: 16px 13px 7px; color: var(--muted); font-size: 11px; font-weight: 650;
+    letter-spacing: .07em; text-transform: uppercase;
+  }
+  .nav-item {
+    display: flex; align-items: center; gap: 13px; width: 100%; padding: 10px 16px; margin: 2px 0;
+    border-radius: 999px; background: transparent; color: #d6d5df; font-weight: 500; text-align: left;
+  }
+  .nav-item svg { flex: 0 0 auto; }
+  .nav-item:hover { background: #26262d; filter: none; }
+  .nav-item[aria-current="page"] { background: var(--selected); color: #fff; font-weight: 650; }
+  .nav-dot { width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: #fcd34d; }
+  .nav-foot { margin-top: auto; padding-top: 16px; text-align: center; color: var(--muted); font-size: 12px; }
+  .nav-version { margin-top: 10px; }
+
+  /* Right side */
+  main { display: flex; flex-direction: column; min-width: 0; height: 100vh; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 26px 12px; }
+  .topbar h1 { margin: 0; font-size: 24px; font-weight: 500; letter-spacing: -.01em; }
+  .content { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 26px 22px; }
+  .page { display: none; }
+  .page.active { display: block; }
+  .page-intro { margin: -2px 0 14px; color: var(--muted); font-size: 13px; }
+  svg.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
   .app-state {
-    display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; margin-top: 3px;
-    padding: 5px 9px; border: 1px solid #35354c; border-radius: 999px;
-    background: #1c1c2b; color: #aaaac0; font-size: 11.5px; font-weight: 650;
+    display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto;
+    padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px;
+    background: var(--panel); color: var(--muted); font-size: 12px; font-weight: 650;
   }
   .app-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #77778f; }
   .app-state.ready { color: #86efac; border-color: #285d3b; background: #172a21; }
   .app-state.ready::before { background: #4ade80; box-shadow: 0 0 0 3px #4ade8022; }
   .app-state.recording { color: #fda4af; border-color: #713838; background: #301d24; }
   .app-state.recording::before { background: #fb7185; box-shadow: 0 0 0 3px #fb718522; }
-  .section {
-    margin: 0 0 22px; padding: 16px; border: 1px solid #303047;
-    border-radius: 14px; background: linear-gradient(145deg, #1c1c2b, #181824);
-  }
-  .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .section-title { display: flex; align-items: center; gap: 9px; min-width: 0; }
-  .section-title h2 { margin: 0; font-size: 15px; }
-  .section-title p { margin: 1px 0 0; color: #85859e; font-size: 11.5px; }
-  .settings-section h2 { margin: 0; font-size: 15px; }
-  .settings-section > .section-copy { margin: 2px 0 4px; color: #85859e; font-size: 12px; }
-  .clipboard-icon {
-    display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 auto;
-    border-radius: 9px; background: #4f46e526; color: #a5a0ff; font-size: 17px;
-  }
-  .section-actions { display: flex; gap: 7px; }
-  button.compact { padding: 6px 10px; border-radius: 7px; font-size: 12px; }
-  button.ghost { background: transparent; color: #aaaac0; border: 1px solid #35354c; }
-  button:disabled { cursor: default; opacity: .42; filter: none; }
-  #clipboardList { display: grid; gap: 8px; margin-top: 13px; max-height: 240px; overflow-y: auto; }
-  #clipboardLoader {
-    display: none; align-items: center; gap: 10px; margin-top: 13px; padding: 10px 12px;
-    border: 1px solid #373752; border-radius: 10px; background: #202033;
-    color: #c9c7ff; font-size: 12.5px;
-  }
-  #clipboardLoader.visible { display: flex; }
-  .loader-spinner {
-    width: 15px; height: 15px; flex: 0 0 auto; border: 2px solid #4d4b70;
-    border-top-color: #9b96ff; border-radius: 50%; animation: spin .75s linear infinite;
-  }
-  .loader-copy { min-width: 0; flex: 1; }
-  .loader-copy strong { display: block; font-size: 12.5px; font-weight: 650; }
-  .loader-copy span { display: block; margin-top: 1px; color: #777797; font-size: 11px; }
-  .loader-pulse { display: flex; align-items: flex-end; gap: 2px; height: 15px; }
-  .loader-pulse i {
-    width: 2px; height: 5px; border-radius: 2px; background: #7772e8;
-    animation: wave .9s ease-in-out infinite;
-  }
-  .loader-pulse i:nth-child(2) { animation-delay: .12s; }
-  .loader-pulse i:nth-child(3) { animation-delay: .24s; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @keyframes wave { 50% { height: 14px; background: #aaa6ff; } }
-  .clip-item {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px;
-    align-items: center; padding: 11px 12px; border: 1px solid #2d2d42;
-    border-radius: 10px; background: #14141f;
-  }
-  .clip-text { margin: 0; color: #eeeeF7; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .clip-meta { margin-top: 4px; color: #6f6f89; font-size: 11px; }
-  .clip-copy { min-width: 58px; }
-  .clipboard-empty {
-    padding: 20px 10px 8px; color: #77778f; text-align: center; font-size: 12.5px;
-  }
-  label { display: block; margin: 14px 0 4px; font-weight: 600; font-size: 13px; }
+
+  /* Cards and setting rows */
+  .card { margin: 0 0 18px; padding: 16px 18px 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+  .card-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
+  .card-head > svg { margin-top: 1px; color: var(--accent); }
+  .card-head h2 { margin: 0; font-size: 15px; font-weight: 650; }
+  .card-head p { margin: 1px 0 0; color: var(--muted); font-size: 12.5px; }
+  .card-head .grow { flex: 1; min-width: 0; }
+  .card-actions { display: flex; flex-wrap: wrap; gap: 7px; flex: 0 0 auto; }
+  .item { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 9px 0; }
+  .item-label { min-width: 0; }
+  .item-label label, .item-label .name { display: block; margin: 0; font-size: 14px; font-weight: 500; }
+  .item > .control { flex: 0 0 auto; width: min(270px, 48%); }
+  .item.stack { display: block; }
+  .item.stack .control { width: 100%; margin-top: 7px; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .sub-note { padding: 2px 0 10px; }
+
   input, select, textarea {
-    width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #33334a;
-    background: #1d1d2c; color: #e8e8f0; font: inherit;
+    width: 100%; padding: 8px 11px; border-radius: 10px; border: 1px solid #45454f;
+    background: var(--field); color: var(--text); font: inherit;
   }
-  input:hover, select:hover, textarea:hover { border-color: #484866; }
+  input:hover, select:hover, textarea:hover { border-color: #5d5d6b; }
   input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, summary:focus-visible {
-    outline: 2px solid #8b83ff; outline-offset: 2px;
+    outline: 2px solid var(--accent); outline-offset: 2px;
   }
   select:disabled { opacity: .5; cursor: not-allowed; }
-  textarea { min-height: 72px; font-family: ui-monospace, monospace; font-size: 12.5px; }
-  .row { display: flex; gap: 12px; }
-  .row > div { flex: 1; }
-  .hint { color: #77778f; font-size: 12px; margin-top: 3px; }
-  .check { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; font-weight: 600; font-size: 13px; }
-  .check input { width: auto; margin: 0; }
-  .advanced { margin-top: 14px; border-top: 1px solid #2d2d42; padding-top: 10px; }
-  .advanced summary { color: #aaaac0; cursor: pointer; font-weight: 650; font-size: 12.5px; }
-  .advanced summary:hover { color: #e8e8f0; }
-  .inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-  button.danger { background: #4a252d; color: #fecdd3; border: 1px solid #713838; }
-  .buttons {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; gap: 9px;
-    padding: 14px 28px; border-top: 1px solid #303047; background: #14141ff2;
-    box-shadow: 0 -10px 30px #0005; backdrop-filter: blur(12px);
+  textarea { min-height: 84px; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+
+  input[type="checkbox"].switch {
+    appearance: none; position: relative; flex: 0 0 auto; width: 48px; height: 28px; margin: 0; padding: 0;
+    border: 2px solid #8f8e9d; border-radius: 999px; background: #2b2b33; cursor: pointer;
+    transition: background .15s ease, border-color .15s ease;
   }
-  .buttons #save { margin-left: auto; order: 4; }
+  input[type="checkbox"].switch::after {
+    content: ""; position: absolute; top: 50%; left: 5px; width: 14px; height: 14px; border-radius: 50%;
+    background: #8f8e9d; transform: translateY(-50%); transition: left .15s ease, width .15s ease, height .15s ease;
+  }
+  input[type="checkbox"].switch:checked { background: var(--accent); border-color: var(--accent); }
+  input[type="checkbox"].switch:checked::after { left: 22px; width: 20px; height: 20px; background: var(--on-accent); }
+  input[type="checkbox"].switch:disabled { opacity: .4; cursor: default; }
+
   button {
-    padding: 9px 16px; border-radius: 8px; border: none; font: inherit; font-weight: 600;
-    background: #4f46e5; color: white; cursor: pointer;
+    padding: 8px 18px; border-radius: 999px; border: 1px solid transparent; font: inherit; font-weight: 600;
+    background: var(--accent); color: var(--on-accent); cursor: pointer;
   }
-  button.secondary { background: #2b2b40; }
-  button:hover { filter: brightness(1.15); }
+  button:hover { filter: brightness(1.08); }
   button:active { transform: translateY(1px); }
-  #status { margin-top: 14px; min-height: 20px; font-size: 13px; color: #8f8fa8; }
+  button:disabled { cursor: default; opacity: .42; filter: none; }
+  button.secondary, button.ghost { background: transparent; color: var(--text); border-color: #8f8e9d; }
+  button.ghost { color: var(--muted); border-color: #45454f; }
+  button.compact { padding: 5px 13px; font-size: 12.5px; }
+  button.danger { background: transparent; color: #fecdd3; border-color: #a34545; }
+  .inline-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 8px; }
+
+  .seg { display: inline-flex; border: 1px solid #8f8e9d; border-radius: 999px; overflow: hidden; }
+  .seg button { padding: 5px 14px; border: none; border-radius: 0; background: transparent; color: var(--text); font-size: 12.5px; font-weight: 500; }
+  .seg button + button { border-left: 1px solid #8f8e9d; }
+  .seg button[aria-pressed="true"] { background: var(--selected); color: #fff; }
+
+  .advanced { margin: 6px 0 8px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
+  .advanced summary { color: var(--muted); cursor: pointer; font-weight: 600; font-size: 13px; }
+  .advanced summary:hover { color: var(--text); }
+
+  /* Global notices above the pages */
+  #updateBanner {
+    display: none; align-items: center; justify-content: space-between; gap: 12px;
+    margin: 0 0 14px; padding: 10px 16px; border: 1px solid #55589a; border-radius: 14px;
+    background: #23233d; color: #dcdcff; font-size: 13px;
+  }
+  #updateBanner.visible { display: flex; }
   #gatewayProgress {
-    display: none; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 14px;
-    border: 1px solid #3b3b59; border-radius: 10px; background: #202033;
+    display: none; align-items: center; gap: 12px; margin: 0 0 14px; padding: 11px 16px;
+    border: 1px solid #45455f; border-radius: 14px; background: #202033;
   }
   #gatewayProgress.visible { display: flex; }
   #gatewayProgress.ready { border-color: #285d3b; background: #172a21; }
@@ -120,31 +143,104 @@
   #gatewayProgress.ready .loader-spinner, #gatewayProgress.error .loader-spinner { display: none; }
   .gateway-progress-copy { min-width: 0; }
   .gateway-progress-copy strong { display: block; font-size: 13px; }
-  .gateway-progress-copy span { display: block; color: #9898b2; font-size: 11.5px; margin-top: 2px; }
+  .gateway-progress-copy span { display: block; color: #a9a9c0; font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
+
+  /* Voice clipboard */
+  #clipboardList { display: grid; gap: 8px; margin: 6px 0 8px; max-height: 260px; overflow-y: auto; }
+  #clipboardLoader {
+    display: none; align-items: center; gap: 10px; margin: 6px 0; padding: 10px 12px;
+    border: 1px solid #45455f; border-radius: 12px; background: #202033; color: #dcdcff; font-size: 12.5px;
+  }
+  #clipboardLoader.visible { display: flex; }
+  .loader-spinner {
+    width: 15px; height: 15px; flex: 0 0 auto; border: 2px solid #4d4b70;
+    border-top-color: var(--accent); border-radius: 50%; animation: spin .75s linear infinite;
+  }
+  .loader-copy { min-width: 0; flex: 1; }
+  .loader-copy strong { display: block; font-size: 12.5px; font-weight: 650; }
+  .loader-copy span { display: block; margin-top: 1px; color: var(--dim); font-size: 11px; }
+  .loader-pulse { display: flex; align-items: flex-end; gap: 2px; height: 15px; }
+  .loader-pulse i { width: 2px; height: 5px; border-radius: 2px; background: #8a8fe0; animation: wave .9s ease-in-out infinite; }
+  .loader-pulse i:nth-child(2) { animation-delay: .12s; }
+  .loader-pulse i:nth-child(3) { animation-delay: .24s; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes wave { 50% { height: 14px; background: var(--accent); } }
+  .clip-item {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center;
+    padding: 11px 12px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--bg);
+  }
+  .clip-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .clip-meta { margin-top: 4px; color: var(--dim); font-size: 11px; }
+  .clip-copy { min-width: 58px; }
+  .clipboard-empty { padding: 18px 10px 12px; color: var(--dim); text-align: center; font-size: 12.5px; }
+  #log {
+    margin: 4px 0 8px; min-height: 60px; max-height: 190px; overflow-y: auto; padding: 10px;
+    background: #0f0f12; border-radius: 10px; font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px; white-space: pre-wrap;
+  }
+  .ok { color: #4ade80; } .err { color: #f87171; }
+
+  /* Local models guide */
+  .guide-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .guide-tools-right { display: flex; align-items: center; gap: 10px; }
+  .guide-note {
+    margin-bottom: 12px; padding: 10px 14px; border: 1px solid #285d3b; border-radius: 12px;
+    background: #172a21; color: #b9f3cc; font-size: 12.5px; overflow-wrap: anywhere;
+  }
+  .steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+  .steps > li { counter-increment: step; position: relative; padding: 14px 18px 12px 56px; }
+  .steps > li::before {
+    content: counter(step); position: absolute; left: 16px; top: 14px; width: 26px; height: 26px;
+    display: grid; place-items: center; border-radius: 50%; background: var(--selected);
+    color: #fff; font-size: 12.5px; font-weight: 700;
+  }
+  .step-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; }
+  .step-head strong { font-size: 15px; font-weight: 650; }
+  .steps p { margin: 5px 0 0; color: #b4b3c2; font-size: 13px; overflow-wrap: anywhere; }
+  .steps .inline-actions { padding: 9px 0 2px; }
+  .pill {
+    flex: 0 0 auto; max-width: 60%; padding: 2px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 650;
+    border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .pill.good { color: #86efac; border-color: #285d3b; background: #172a21; }
+  .pill.warn { color: #fcd34d; border-color: #6b5320; background: #2b2414; }
+  .pill.bad { color: #fda4af; border-color: #713838; background: #301d24; }
+  .steps pre {
+    margin: 9px 0 0; padding: 11px 12px; border-radius: 10px; background: #0f0f12; color: #dcdcf0;
+    font: 12px/1.55 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+  }
+
+  /* Footer: status on the left, the one page-wide action on the right */
+  .footer {
+    display: flex; align-items: center; gap: 14px; padding: 10px 26px;
+    border-top: 1px solid var(--line-soft); background: #17171b;
+  }
+  #status { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
   #toast {
-    position: fixed; left: 50%; top: 18px; z-index: 20; width: max-content;
+    position: fixed; left: 50%; bottom: 72px; z-index: 20; width: max-content;
     max-width: min(420px, calc(100vw - 36px)); text-align: center;
-    padding: 11px 14px; border: 1px solid #42425e; border-radius: 10px;
-    background: #292940; color: #f1f1f8; box-shadow: 0 10px 35px #0008;
-    opacity: 0; transform: translate(-50%, -10px); pointer-events: none;
+    padding: 11px 16px; border: 1px solid #45455f; border-radius: 14px;
+    background: #2a2a3d; color: #f1f1f8; box-shadow: 0 10px 35px #0008;
+    opacity: 0; transform: translate(-50%, 10px); pointer-events: none;
     transition: opacity .18s ease, transform .18s ease;
   }
   #toast.visible { opacity: 1; transform: translate(-50%, 0); }
   #toast.ok { border-color: #32804d; }
   #toast.err { border-color: #a34545; }
-  #log {
-    margin-top: 10px; max-height: 160px; overflow-y: auto; padding: 10px;
-    background: #10101a; border-radius: 8px; font-family: ui-monospace, monospace;
-    font-size: 12px; white-space: pre-wrap;
-  }
-  .ok { color: #4ade80; } .err { color: #f87171; }
-  @media (max-width: 620px) {
-    body { padding: 18px 18px 150px; }
-    .row { display: grid; grid-template-columns: 1fr; gap: 0; }
-    .buttons { padding: 10px 18px; display: grid; grid-template-columns: 1fr 1fr; }
-    .buttons #save { margin-left: 0; order: 0; grid-column: 1 / -1; }
-    .section-head { align-items: flex-start; }
-    .section-actions { flex-direction: column; }
+
+  /* Narrow windows: the sidebar becomes a scrolling strip of tabs. */
+  @media (max-width: 700px) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+    .nav { flex-direction: row; align-items: center; gap: 4px; overflow-x: auto; padding: 8px 10px; border-right: none; border-bottom: 1px solid var(--line-soft); }
+    .nav-group, .nav-foot { display: none; }
+    .nav-item { width: auto; white-space: nowrap; padding: 8px 14px; }
+    main { height: auto; min-height: 0; }
+    .topbar { padding: 14px 16px 8px; }
+    .content { padding: 4px 16px 18px; }
+    .footer { padding: 10px 16px; }
+    .item { flex-wrap: wrap; }
+    .item > .control { width: 100%; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
@@ -152,218 +248,473 @@
 </style>
 </head>
 <body>
-  <header class="app-head">
-    <div>
-      <h1>Whispr</h1>
-      <p class="sub">Voice to text, anywhere. Press the global hotkey in any app to dictate.</p>
-    </div>
-    <div id="appState" class="app-state" role="status" aria-live="polite">Not connected</div>
-  </header>
+  <nav class="nav" aria-label="Sections">
+    <div class="nav-group">Main</div>
+    <button type="button" class="nav-item" data-page="home" aria-current="page">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg>
+      <span>Home</span>
+    </button>
+    <button type="button" class="nav-item" data-page="local">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14"/></svg>
+      <span id="guideTitle" data-dyn>Local models</span>
+      <span id="navLocalDot" class="nav-dot" hidden></span>
+    </button>
 
-  <section class="section" aria-labelledby="clipboardTitle">
-    <div class="section-head">
-      <div class="section-title">
-        <div class="clipboard-icon" aria-hidden="true">▣</div>
-        <div>
-          <h2 id="clipboardTitle">Voice clipboard</h2>
-          <p>Your recent transcripts stay on this device.</p>
+    <div class="nav-group">Settings</div>
+    <button type="button" class="nav-item" data-page="dictation">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/></svg>
+      <span>Dictation</span>
+    </button>
+    <button type="button" class="nav-item" data-page="text">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M12 6v13M9 19h6"/></svg>
+      <span>Text</span>
+    </button>
+    <button type="button" class="nav-item" data-page="engine">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg>
+      <span>Speech engine</span>
+    </button>
+
+    <div class="nav-group">App</div>
+    <button type="button" class="nav-item" data-page="system">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>
+      <span>System</span>
+    </button>
+
+    <div class="nav-foot">
+      <div class="seg" role="group" aria-label="Interface language">
+        <button type="button" data-ui-lang="ru" aria-pressed="false">RU</button>
+        <button type="button" data-ui-lang="en" aria-pressed="true">EN</button>
+      </div>
+      <input type="hidden" id="ui_language" />
+      <div class="nav-version" data-dyn>Whispr <span id="appVersion"></span></div>
+    </div>
+  </nav>
+
+  <main>
+    <header class="topbar">
+      <h1 id="pageTitle" data-dyn>Home</h1>
+      <div id="appState" data-dyn class="app-state" role="status" aria-live="polite">Not connected</div>
+    </header>
+
+    <div class="content" id="content">
+      <div id="updateBanner" data-dyn role="status" aria-live="polite">
+        <span id="updateText"></span>
+        <button id="openReleases" class="compact">Download</button>
+      </div>
+      <div id="gatewayProgress" data-dyn role="status" aria-live="polite">
+        <div class="loader-spinner" aria-hidden="true"></div>
+        <div class="gateway-progress-copy">
+          <strong id="gatewayProgressTitle">Preparing speech model...</strong>
+          <span id="gatewayProgressHint">The first download can take several minutes.</span>
         </div>
       </div>
-      <div class="section-actions">
-        <button id="copyLatest" class="compact" disabled>Copy latest</button>
-        <button id="clearClipboard" class="compact ghost" disabled>Clear</button>
-      </div>
+
+      <!-- Home -->
+      <section class="page active" data-page="home">
+        <div class="card">
+          <div class="card-head">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/></svg>
+            <div class="grow">
+              <h2>Dictation</h2>
+              <p>Voice to text, anywhere. Press the global hotkey in any app to dictate.</p>
+            </div>
+            <div class="card-actions"><button id="toggle" data-dyn>Start Dictation</button></div>
+          </div>
+        </div>
+
+        <div class="card" aria-labelledby="clipboardTitle">
+          <div class="card-head">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1M9 11h6M9 15h4"/></svg>
+            <div class="grow">
+              <h2 id="clipboardTitle">Voice clipboard</h2>
+              <p>Your recent transcripts stay on this device.</p>
+            </div>
+            <div class="card-actions">
+              <button id="copyLatest" class="compact secondary" disabled>Copy latest</button>
+              <button id="clearClipboard" class="compact ghost" disabled>Clear</button>
+            </div>
+          </div>
+          <div id="clipboardLoader" data-dyn role="status" aria-live="polite">
+            <div class="loader-spinner" aria-hidden="true"></div>
+            <div class="loader-copy">
+              <strong id="clipboardLoaderTitle">Listening…</strong>
+              <span id="clipboardLoaderHint">Your transcript will appear here.</span>
+            </div>
+            <div class="loader-pulse" aria-hidden="true"><i></i><i></i><i></i></div>
+          </div>
+          <div id="clipboardList" data-dyn aria-live="polite"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
+            <div class="grow">
+              <h2>Event log</h2>
+              <p>What the app and the speech server are doing right now.</p>
+            </div>
+          </div>
+          <div id="log" data-dyn></div>
+        </div>
+      </section>
+
+      <!-- Local models guide -->
+      <section class="page" data-page="local" id="setupGuide">
+        <p class="page-intro" id="guideSubtitle" data-dyn>What this computer needs to recognize speech offline.</p>
+        <div class="guide-tools">
+          <div class="seg" id="guideBackend" data-dyn role="group" aria-label="Hardware">
+            <button type="button" data-backend="gpu" aria-pressed="true">GPU</button>
+            <button type="button" data-backend="cpu" aria-pressed="false">CPU</button>
+          </div>
+          <div class="guide-tools-right">
+            <span id="guideState" data-dyn class="pill">Checking…</span>
+          </div>
+        </div>
+
+        <div id="guideNote" data-dyn class="guide-note" hidden></div>
+
+        <ol class="steps" data-dyn>
+          <li class="card">
+            <div class="step-head"><strong id="gPythonTitle"></strong><span id="gPythonState" class="pill"></span></div>
+            <p id="gPythonText"></p>
+            <div class="inline-actions"><button type="button" id="gPythonLink" class="compact secondary"></button></div>
+          </li>
+          <li class="card" id="gGpuStep">
+            <div class="step-head"><strong id="gGpuTitle"></strong><span id="gGpuState" class="pill"></span></div>
+            <p id="gGpuText"></p>
+            <div class="inline-actions"><button type="button" id="gGpuLink" class="compact secondary"></button></div>
+          </li>
+          <li class="card">
+            <div class="step-head"><strong id="gEngineTitle"></strong><span id="gEngineState" class="pill"></span></div>
+            <p id="gEngineText"></p>
+            <pre id="gCommands"></pre>
+            <div class="inline-actions"><button type="button" id="gCopy" class="compact secondary"></button></div>
+            <p id="gEngineSize"></p>
+          </li>
+          <li class="card">
+            <div class="step-head"><strong id="gSettingsTitle"></strong></div>
+            <p id="gSettingsText"></p>
+            <div class="inline-actions"><button type="button" id="gApply" class="compact secondary"></button></div>
+          </li>
+          <li class="card">
+            <div class="step-head"><strong id="gStartTitle"></strong></div>
+            <p id="gStartText"></p>
+            <p id="gStartLog"></p>
+            <div class="inline-actions">
+              <button type="button" id="gStart" class="compact"></button>
+              <button type="button" id="gRecheck" class="compact ghost"></button>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <!-- Dictation -->
+      <section class="page" data-page="dictation">
+        <div class="card">
+          <div class="card-head">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16M8 5v4M15 10v4M10 15v4"/></svg>
+            <div class="grow">
+              <h2>Hotkeys</h2>
+              <p>They work in any program. Click a field, then press a key combination.</p>
+            </div>
+          </div>
+          <div class="item">
+            <div class="item-label">
+              <label for="hotkey">Start / stop dictation</label>
+              <div class="hint">For example Ctrl+Shift+Space.</div>
+            </div>
+            <div class="control"><input id="hotkey" placeholder="Click, then press a shortcut" readonly /></div>
+          </div>
+          <div class="item">
+            <div class="item-label">
+              <label for="copy_latest_hotkey">Copy latest transcript</label>
+              <div class="hint">Same as the tray menu item. Leave empty to disable.</div>
+            </div>
+            <div class="control"><input id="copy_latest_hotkey" placeholder="Click, then press a shortcut" readonly /></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/></svg>
+            <div class="grow"><h2>Microphone</h2></div>
+          </div>
+          <div class="item">
+            <div class="item-label">
+              <label for="microphone">Input device</label>
+              <div class="hint">Used the next time dictation starts.</div>
+            </div>
+            <div class="control">
+              <select id="microphone">
+                <option value="">System default</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="4"/><path d="M8 12h.01M12 12h4"/></svg>
+            <div class="grow">
+              <h2>Recording overlay (HUD)</h2>
+              <p>A small window with the live transcript while you speak.</p>
+            </div>
+          </div>
+          <div class="item">
+            <div class="item-label">
+              <label for="show_hud">Show the HUD while dictating</label>
+              <div class="hint">Off by default. Dictation works the same without the overlay.</div>
+            </div>
+            <input type="checkbox" class="switch" id="show_hud" />
+          </div>
+          <div class="item">
+            <div class="item-label">
+              <label for="autohide_hud">Hide the HUD after each dictation</label>
+              <div class="hint">Turn this off to keep the finished transcript on screen until you hide it.</div>
+            </div>
+            <input type="checkbox" class="switch" id="autohide_hud" />
+          </div>
+          <div class="inline-actions"><button id="hideHud" class="compact secondary">Hide HUD now</button></div>
+        </div>
+      </section>
+
+      <!-- Text -->
+      <section class="page" data-page="text">
+        <div class="card">
+          <div class="card-head">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>
+            <div class="grow">
+              <h2>Recognition</h2>
+              <p>The language you speak and how the transcript is cleaned up.</p>
+            </div>
+          </div>
+          <div class="item">
+            <div class="item-label"><label for="language">Language</label></div>
+            <div class="control">
+              <select id="language">
+                <option value="auto">Auto-detect</option>
+                <option value="en">English</option>
+                <option value="ru">Russian (Русский)</option>
+                <option value="es">Spanish</option>
+                <option value="de">German</option>
+                <option value="fr">French</option>
+                <option value="bg">Bulgarian</option>
+                <option value="ja">Japanese</option>
+                <option value="zh">Chinese</option>
+              </select>
+            </div>
+          </div>
+          <div class="item">
+            <div class="item-label">
+              <label for="polish_mode">AI polish</label>
+              <div class="hint">Removes filler words or rewrites the transcript.</div>
+            </div>
+            <div class="control">
+              <select id="polish_mode">
+                <option value="none">Off (raw transcript)</option>
+                <option value="fillers">Remove fillers (fast)</option>
+                <option value="full">Full polish (LLM)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M12 6v13M9 19h6"/></svg>
+            <div class="grow">
+              <h2>Insertion</h2>
+              <p>How the text reaches the focused application.</p>
+            </div>
+          </div>
+          <div class="item">
+            <div class="item-label"><label for="insert_method">Method</label></div>
+            <div class="control">
+              <select id="insert_method">
+                <option value="auto">Auto (a11y → paste → type)</option>
+                <option value="paste">Clipboard paste</option>
+                <option value="type">Type keystrokes</option>
+              </select>
+            </div>
+          </div>
+          <div class="item">
+            <div class="item-label">
+              <div class="name">Try it</div>
+              <div class="hint">Press the button, then click into any text field within 3 seconds.</div>
+            </div>
+            <button id="testInsert" class="compact secondary">Test insertion</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h10a2 2 0 0 1 2 2v14H8a2 2 0 0 1-2-2zM6 18a2 2 0 0 1 2-2h10M10 8h4"/></svg>
+            <div class="grow">
+              <h2>Personalization</h2>
+              <p>Teach Whispr preferred spelling and reusable spoken shortcuts.</p>
+            </div>
+          </div>
+          <div class="item stack">
+            <div class="item-label">
+              <label for="dictionary">Personal dictionary</label>
+              <div class="hint">One term per line; used for recognition boosting and exact casing.</div>
+            </div>
+            <div class="control"><textarea id="dictionary" placeholder="Whispr&#10;Grigorov&#10;PostgreSQL"></textarea></div>
+          </div>
+          <div class="item stack">
+            <div class="item-label">
+              <label for="snippets">Snippets</label>
+              <div class="hint">One per line: spoken trigger :: expansion (use \n for line breaks).</div>
+            </div>
+            <div class="control"><textarea id="snippets" placeholder="my signature :: Best regards,\nDimitar&#10;standup link :: https://meet.example.com/standup"></textarea></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Speech engine -->
+      <section class="page" data-page="engine">
+        <div class="card">
+          <div class="card-head">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/></svg>
+            <div class="grow">
+              <h2>Speech server</h2>
+              <p>The local gateway that turns audio into text.</p>
+            </div>
+          </div>
+          <div class="item">
+            <div class="item-label">
+              <label for="manage_gateway">Start and stop the server with the app</label>
+              <div class="hint">A server that is already running is used as-is and never stopped.</div>
+            </div>
+            <input type="checkbox" class="switch" id="manage_gateway" />
+          </div>
+          <div class="inline-actions" aria-label="Server controls">
+            <button id="startGateway" class="compact secondary">Start server</button>
+            <button id="restartGateway" class="compact secondary">Restart server</button>
+            <button id="stopGateway" class="compact danger">Stop server</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg>
+            <div class="grow">
+              <h2>Recognition model</h2>
+              <p>Run speech recognition privately on this computer or use a cloud provider.</p>
+            </div>
+          </div>
+          <div class="item">
+            <div class="item-label"><label for="stt_provider">Provider</label></div>
+            <div class="control">
+              <select id="stt_provider">
+                <option value="auto">Auto (best available)</option>
+                <option value="whisper_mlx">MLX Whisper (Apple Silicon GPU)</option>
+                <option value="whisper_local">Local Whisper (GPU/CPU)</option>
+                <option value="deepgram">Deepgram (cloud)</option>
+                <option value="mock">Mock (testing)</option>
+              </select>
+            </div>
+          </div>
+          <div class="item">
+            <div class="item-label">
+              <label for="whisper_model">Whisper model</label>
+              <div class="hint">Large v3 Turbo for speed, Large v3 for accuracy, Small for limited VRAM.</div>
+            </div>
+            <div class="control">
+              <select id="whisper_model">
+                <optgroup label="Recommended">
+                  <option value="large-v3-turbo">Large v3 Turbo — fast, multilingual</option>
+                  <option value="large-v3">Large v3 — best multilingual accuracy</option>
+                  <option value="small">Small — lower memory, multilingual</option>
+                </optgroup>
+                <optgroup label="Multilingual">
+                  <option value="tiny">Tiny — fastest, lowest accuracy</option>
+                  <option value="base">Base</option>
+                  <option value="medium">Medium</option>
+                  <option value="large-v1">Large v1</option>
+                  <option value="large-v2">Large v2</option>
+                  <option value="large">Large — alias for Large v3</option>
+                  <option value="turbo">Turbo — alias for Large v3 Turbo</option>
+                </optgroup>
+                <optgroup label="English only / English optimized">
+                  <option value="tiny.en">Tiny English</option>
+                  <option value="base.en">Base English</option>
+                  <option value="small.en">Small English</option>
+                  <option value="medium.en">Medium English</option>
+                  <option value="distil-small.en">Distil Small English</option>
+                  <option value="distil-medium.en">Distil Medium English</option>
+                  <option value="distil-large-v2">Distil Large v2</option>
+                  <option value="distil-large-v3">Distil Large v3</option>
+                  <option value="distil-large-v3.5">Distil Large v3.5</option>
+                </optgroup>
+              </select>
+            </div>
+          </div>
+          <div class="item">
+            <div class="item-label"><label for="whisper_device">Device</label></div>
+            <div class="control">
+              <select id="whisper_device">
+                <option value="auto">Auto</option>
+                <option value="cuda">CUDA (NVIDIA GPU)</option>
+                <option value="cpu">CPU</option>
+              </select>
+            </div>
+          </div>
+          <div class="item">
+            <div class="item-label"><label for="whisper_compute">Compute type</label></div>
+            <div class="control">
+              <select id="whisper_compute">
+                <option value="default">Default</option>
+                <option value="float16">float16 (GPU)</option>
+                <option value="int8_float16">int8_float16 (GPU, low VRAM)</option>
+                <option value="int8">int8 (CPU)</option>
+              </select>
+            </div>
+          </div>
+          <div class="hint sub-note" id="backendHint" data-dyn>Saving these restarts the managed gateway. The first start of a new model downloads it.</div>
+
+          <details class="advanced">
+            <summary>Advanced connection settings</summary>
+            <div class="item">
+              <div class="item-label">
+                <label for="gateway_url">Gateway URL</label>
+                <div class="hint">Change this only when connecting to a gateway at a custom address.</div>
+              </div>
+              <div class="control"><input id="gateway_url" placeholder="ws://127.0.0.1:8765/v1/stream" spellcheck="false" /></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- System -->
+      <section class="page" data-page="system">
+        <div class="card">
+          <div class="card-head">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>
+            <div class="grow">
+              <h2>Updates</h2>
+              <p>The app only tells you about a new version; it downloads nothing by itself.</p>
+            </div>
+          </div>
+          <div class="item">
+            <div class="item-label">
+              <div class="name" id="updateVersion" data-dyn>Version</div>
+              <div class="hint" id="updateState" data-dyn>Checked automatically every six hours.</div>
+            </div>
+            <div class="card-actions">
+              <button id="checkUpdate" class="compact secondary">Check now</button>
+              <button id="openReleasesPage" class="compact ghost">Releases page</button>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
-    <div id="clipboardLoader" role="status" aria-live="polite">
-      <div class="loader-spinner" aria-hidden="true"></div>
-      <div class="loader-copy">
-        <strong id="clipboardLoaderTitle">Listening…</strong>
-        <span id="clipboardLoaderHint">Your transcript will appear here.</span>
-      </div>
-      <div class="loader-pulse" aria-hidden="true"><i></i><i></i><i></i></div>
-    </div>
-    <div id="clipboardList" aria-live="polite"></div>
-  </section>
 
-  <section class="section settings-section" aria-labelledby="everydayTitle">
-  <h2 id="everydayTitle">Everyday settings</h2>
-  <p class="section-copy">Choose how dictation starts, listens, and displays feedback.</p>
-  <div class="row">
-    <div>
-      <label for="hotkey">Global hotkey</label>
-      <input id="hotkey" placeholder="Click, then press a shortcut" readonly />
-      <div class="hint">Click the field, then press a key combination (for example Ctrl+Shift+Space).</div>
-    </div>
-    <div>
-      <label for="copy_latest_hotkey">Copy-latest hotkey</label>
-      <input id="copy_latest_hotkey" placeholder="Click, then press a shortcut" readonly />
-      <div class="hint">Copies the most recent transcript to the clipboard — same as the tray menu item. Leave empty to disable.</div>
-    </div>
-  </div>
-
-  <label for="microphone">Microphone</label>
-  <select id="microphone">
-    <option value="">System default</option>
-  </select>
-  <div class="hint">The selected microphone is used the next time dictation starts.</div>
-
-  <label class="check"><input type="checkbox" id="show_hud" /> Show the HUD while dictating</label>
-  <div class="hint">Off by default. Dictation continues normally without showing an overlay.</div>
-
-  <label class="check"><input type="checkbox" id="autohide_hud" /> Automatically hide the HUD after each dictation</label>
-  <div class="hint">Turn this off to keep the completed transcript visible until you hide the HUD manually.</div>
-
-  </section>
-
-  <section class="section settings-section" aria-labelledby="languageInsertTitle">
-  <h2 id="languageInsertTitle">Language &amp; insertion</h2>
-  <p class="section-copy">Control recognition language, transcript cleanup, and how text reaches the focused app.</p>
-  <div class="row">
-    <div>
-      <label for="language">Language</label>
-      <select id="language">
-        <option value="auto">Auto-detect</option>
-        <option value="en">English</option>
-        <option value="ru">Russian (Русский)</option>
-        <option value="es">Spanish</option>
-        <option value="de">German</option>
-        <option value="fr">French</option>
-        <option value="bg">Bulgarian</option>
-        <option value="ja">Japanese</option>
-        <option value="zh">Chinese</option>
-      </select>
-    </div>
-    <div>
-      <label for="polish_mode">AI polish</label>
-      <select id="polish_mode">
-        <option value="none">Off (raw transcript)</option>
-        <option value="fillers">Remove fillers (fast)</option>
-        <option value="full">Full polish (LLM)</option>
-      </select>
-    </div>
-    <div>
-      <label for="insert_method">Insertion</label>
-      <select id="insert_method">
-        <option value="auto">Auto (a11y → paste → type)</option>
-        <option value="paste">Clipboard paste</option>
-        <option value="type">Type keystrokes</option>
-      </select>
-    </div>
-  </div>
-
-  <div class="hint">Use “Test insertion” below to verify the selected method in any editable field.</div>
-  </section>
-
-  <section class="section settings-section" aria-labelledby="speechTitle">
-  <h2 id="speechTitle">Speech engine</h2>
-  <p class="section-copy">Run speech recognition privately on this computer or use a cloud provider.</p>
-  <label class="check"><input type="checkbox" id="manage_gateway" /> Start &amp; stop the local gateway with the app</label>
-  <div class="hint">When enabled, the app launches the speech gateway on startup and stops it on quit. A gateway that is already running is used as-is and never stopped.</div>
-  <div class="inline-actions" aria-label="Server controls">
-    <button id="startGateway" class="secondary">Start server</button>
-    <button id="restartGateway" class="secondary">Restart server</button>
-    <button id="stopGateway" class="danger">Stop server</button>
-  </div>
-
-  <div class="row">
-    <div>
-      <label for="stt_provider">Speech-to-text provider</label>
-      <select id="stt_provider">
-        <option value="auto">Auto (best available)</option>
-        <option value="whisper_mlx">MLX Whisper (Apple Silicon GPU)</option>
-        <option value="whisper_local">Local Whisper (GPU/CPU)</option>
-        <option value="deepgram">Deepgram (cloud)</option>
-        <option value="mock">Mock (testing)</option>
-      </select>
-    </div>
-    <div>
-      <label for="whisper_model">Whisper model</label>
-      <select id="whisper_model">
-        <optgroup label="Recommended">
-          <option value="large-v3-turbo">Large v3 Turbo — fast, multilingual</option>
-          <option value="large-v3">Large v3 — best multilingual accuracy</option>
-          <option value="small">Small — lower memory, multilingual</option>
-        </optgroup>
-        <optgroup label="Multilingual">
-          <option value="tiny">Tiny — fastest, lowest accuracy</option>
-          <option value="base">Base</option>
-          <option value="medium">Medium</option>
-          <option value="large-v1">Large v1</option>
-          <option value="large-v2">Large v2</option>
-          <option value="large">Large — alias for Large v3</option>
-          <option value="turbo">Turbo — alias for Large v3 Turbo</option>
-        </optgroup>
-        <optgroup label="English only / English optimized">
-          <option value="tiny.en">Tiny English</option>
-          <option value="base.en">Base English</option>
-          <option value="small.en">Small English</option>
-          <option value="medium.en">Medium English</option>
-          <option value="distil-small.en">Distil Small English</option>
-          <option value="distil-medium.en">Distil Medium English</option>
-          <option value="distil-large-v2">Distil Large v2</option>
-          <option value="distil-large-v3">Distil Large v3</option>
-          <option value="distil-large-v3.5">Distil Large v3.5</option>
-        </optgroup>
-      </select>
-      <div class="hint">Suggested: Large v3 Turbo for speed, Large v3 for maximum accuracy, or Small for limited VRAM.</div>
-    </div>
-  </div>
-
-  <div class="row">
-    <div>
-      <label for="whisper_device">Whisper device</label>
-      <select id="whisper_device">
-        <option value="auto">Auto</option>
-        <option value="cuda">CUDA (NVIDIA GPU)</option>
-        <option value="cpu">CPU</option>
-      </select>
-    </div>
-    <div>
-      <label for="whisper_compute">Whisper compute type</label>
-      <select id="whisper_compute">
-        <option value="default">Default</option>
-        <option value="float16">float16 (GPU)</option>
-        <option value="int8_float16">int8_float16 (GPU, low VRAM)</option>
-        <option value="int8">int8 (CPU)</option>
-      </select>
-    </div>
-  </div>
-  <div class="hint" id="backendHint">Saving these restarts the managed gateway. The first start of a new model downloads it.</div>
-
-  <details class="advanced">
-    <summary>Advanced connection settings</summary>
-    <label for="gateway_url">Gateway URL</label>
-    <input id="gateway_url" placeholder="ws://127.0.0.1:8765/v1/stream" spellcheck="false" />
-    <div class="hint">Change this only when connecting to a gateway at a custom address.</div>
-  </details>
-  </section>
-
-  <section class="section settings-section" aria-labelledby="personalTitle">
-  <h2 id="personalTitle">Personalization</h2>
-  <p class="section-copy">Teach Whispr preferred spelling and reusable spoken shortcuts.</p>
-  <label for="dictionary">Personal dictionary <span class="hint">— one term per line; used for recognition boosting and exact casing</span></label>
-  <textarea id="dictionary" placeholder="Whispr&#10;Grigorov&#10;PostgreSQL"></textarea>
-
-  <label for="snippets">Snippets <span class="hint">— one per line: spoken trigger :: expansion (use \n for line breaks)</span></label>
-  <textarea id="snippets" placeholder="my signature :: Best regards,\nDimitar&#10;standup link :: https://meet.example.com/standup"></textarea>
-  </section>
-
-  <div class="buttons">
-    <button id="save">Save Changes</button>
-    <button id="toggle" class="secondary">Start Dictation</button>
-    <button id="hideHud" class="secondary">Hide HUD</button>
-    <button id="testInsert" class="secondary">Test insertion (3s delay)</button>
-  </div>
-  <div id="gatewayProgress" role="status" aria-live="polite">
-    <div class="loader-spinner" aria-hidden="true"></div>
-    <div class="gateway-progress-copy">
-      <strong id="gatewayProgressTitle">Preparing speech model...</strong>
-      <span id="gatewayProgressHint">The first download can take several minutes.</span>
-    </div>
-  </div>
-  <div id="status" role="status" aria-live="polite"></div>
-  <div id="log"></div>
-  <div id="toast" role="alert" aria-live="assertive"></div>
+    <footer class="footer">
+      <div id="status" data-dyn role="status" aria-live="polite"></div>
+      <button id="save">Save Changes</button>
+    </footer>
+  </main>
+  <div id="toast" data-dyn role="alert" aria-live="assertive"></div>
 
 <script>
   const { invoke } = window.__TAURI__.core;
@@ -376,6 +727,197 @@
     line.textContent = `${new Date().toLocaleTimeString()}  ${msg}`;
     $("log").prepend(line);
   };
+
+  // ---- Interface language ------------------------------------------------
+  // English is the text written in this file; RU maps each English string to
+  // its translation. tr() looks a string up and fills {placeholders}; a
+  // string without a translation stays English.
+  const RU = {
+    // Sidebar and page titles
+    "Sections": "Разделы", "Interface language": "Язык интерфейса",
+    "Main": "Главное", "Settings": "Настройки", "App": "Программа",
+    "Home": "Главная", "Dictation": "Диктовка", "Text": "Текст",
+    "Speech engine": "Движок речи", "System": "Система",
+    // State indicator and footer
+    "Not connected": "Нет связи", "Ready": "Готово", "Recording": "Запись",
+    "Needs attention": "Нужно внимание", "Save Changes": "Сохранить", "Download": "Скачать",
+    // Home
+    "Voice to text, anywhere. Press the global hotkey in any app to dictate.":
+      "Голос в текст в любой программе. Нажмите горячую клавишу и диктуйте.",
+    "Start Dictation": "Начать диктовку", "Stop Dictation": "Остановить диктовку",
+    "Voice clipboard": "Голосовой буфер",
+    "Your recent transcripts stay on this device.": "Последние расшифровки хранятся на этом компьютере.",
+    "Copy latest": "Скопировать последнюю", "Clear": "Очистить", "Copy": "Копировать", "Copied ✓": "Скопировано ✓",
+    "Your completed dictations will appear here.": "Здесь появятся ваши диктовки.",
+    " · {seconds}s recording": " · запись {seconds} с",
+    "Listening…": "Слушаю…", "Transcribing…": "Распознаю…",
+    "Speak naturally — live transcription is running.": "Говорите как обычно — текст распознаётся на ходу.",
+    "Turning your recording into text.": "Превращаю запись в текст.",
+    "Event log": "Журнал событий",
+    "What the app and the speech server are doing right now.": "Что сейчас делают программа и сервер распознавания.",
+    // Gateway notice
+    "Speech model ready": "Модель готова",
+    "You can start dictating now.": "Можно диктовать.",
+    "Could not start speech model": "Не удалось запустить модель",
+    "Downloading or loading {model}...": "Загружается модель {model}…",
+    "Please keep Whispr running. The first download can take several minutes.":
+      "Не закрывайте Whispr. Первая загрузка может занять несколько минут.",
+    "Speech model is ready. You can start dictating.": "Модель готова. Можно диктовать.",
+    "Speech model failed to start. Check the gateway message.": "Модель не запустилась. Посмотрите сообщение сервера.",
+    // Dictation page
+    "Hotkeys": "Горячие клавиши",
+    "They work in any program. Click a field, then press a key combination.":
+      "Работают в любой программе. Щёлкните в поле и нажмите сочетание клавиш.",
+    "Start / stop dictation": "Начать / остановить диктовку",
+    "For example Ctrl+Shift+Space.": "Например, Ctrl+Shift+Space.",
+    "Click, then press a shortcut": "Щёлкните и нажмите сочетание",
+    "Copy latest transcript": "Скопировать последнюю расшифровку",
+    "Same as the tray menu item. Leave empty to disable.": "То же, что пункт в меню трея. Пустое поле — отключено.",
+    "Microphone": "Микрофон", "Input device": "Устройство ввода",
+    "Used the next time dictation starts.": "Применится при следующем запуске диктовки.",
+    "System default": "Системный по умолчанию",
+    "{name} (unavailable)": "{name} (недоступен)",
+    "Recording overlay (HUD)": "Окошко записи (HUD)",
+    "A small window with the live transcript while you speak.": "Небольшое окно с текстом, пока вы говорите.",
+    "Show the HUD while dictating": "Показывать HUD во время диктовки",
+    "Off by default. Dictation works the same without the overlay.": "По умолчанию выключено. Диктовка работает и без окошка.",
+    "Hide the HUD after each dictation": "Скрывать HUD после каждой диктовки",
+    "Turn this off to keep the finished transcript on screen until you hide it.":
+      "Выключите, чтобы готовый текст оставался на экране, пока вы его не скроете.",
+    "Hide HUD now": "Скрыть HUD сейчас",
+    // Text page
+    "Recognition": "Распознавание",
+    "The language you speak and how the transcript is cleaned up.": "Язык речи и чистка расшифровки.",
+    "Language": "Язык", "Auto-detect": "Определять автоматически",
+    "English": "Английский", "Russian (Русский)": "Русский", "Spanish": "Испанский", "German": "Немецкий",
+    "French": "Французский", "Bulgarian": "Болгарский", "Japanese": "Японский", "Chinese": "Китайский",
+    "{name} (custom)": "{name} (свой)",
+    "AI polish": "Чистка текста",
+    "Removes filler words or rewrites the transcript.": "Убирает слова-паразиты или переписывает текст.",
+    "Off (raw transcript)": "Выключена (текст как есть)",
+    "Remove fillers (fast)": "Убирать слова-паразиты (быстро)",
+    "Full polish (LLM)": "Полная обработка (LLM)",
+    "Insertion": "Вставка",
+    "How the text reaches the focused application.": "Как текст попадает в активную программу.",
+    "Method": "Способ",
+    "Auto (a11y → paste → type)": "Авто (доступность → вставка → набор)",
+    "Clipboard paste": "Вставка через буфер обмена", "Type keystrokes": "Набор по клавишам",
+    "Try it": "Проверка",
+    "Press the button, then click into any text field within 3 seconds.":
+      "Нажмите кнопку и за 3 секунды щёлкните в любое текстовое поле.",
+    "Test insertion": "Проверить вставку",
+    "Personalization": "Персонализация",
+    "Teach Whispr preferred spelling and reusable spoken shortcuts.": "Научите Whispr вашему написанию слов и коротким голосовым командам.",
+    "Personal dictionary": "Личный словарь",
+    "One term per line; used for recognition boosting and exact casing.": "По одному слову в строке — в том написании, которое нужно в тексте.",
+    "Snippets": "Сниппеты",
+    "One per line: spoken trigger :: expansion (use \\n for line breaks).":
+      "По одному в строке: фраза :: текст (\\n — перенос строки).",
+    // Speech engine page
+    "Speech server": "Сервер распознавания",
+    "The local gateway that turns audio into text.": "Локальный сервер, который превращает звук в текст.",
+    "Start and stop the server with the app": "Запускать и останавливать сервер вместе с программой",
+    "A server that is already running is used as-is and never stopped.":
+      "Уже запущенный сервер используется как есть и не останавливается.",
+    "Server controls": "Управление сервером",
+    "Start server": "Запустить сервер", "Restart server": "Перезапустить сервер", "Stop server": "Остановить сервер",
+    "Recognition model": "Модель распознавания",
+    "Run speech recognition privately on this computer or use a cloud provider.":
+      "Распознавание на этом компьютере или через облачного провайдера.",
+    "Provider": "Провайдер",
+    "Auto (best available)": "Авто (лучший из доступных)",
+    "Local Whisper (GPU/CPU)": "Local Whisper (видеокарта / процессор)",
+    "Deepgram (cloud)": "Deepgram (облако)", "Mock (testing)": "Mock (для проверки)",
+    "Whisper model": "Модель Whisper",
+    "Large v3 Turbo for speed, Large v3 for accuracy, Small for limited VRAM.":
+      "Large v3 Turbo — скорость, Large v3 — точность, Small — при нехватке видеопамяти.",
+    "Recommended": "Рекомендуемые", "Multilingual": "Многоязычные",
+    "English only / English optimized": "Только английский",
+    "Large v3 Turbo — fast, multilingual": "Large v3 Turbo — быстрая, многоязычная",
+    "Large v3 — best multilingual accuracy": "Large v3 — лучшая точность, многоязычная",
+    "Small — lower memory, multilingual": "Small — мало памяти, многоязычная",
+    "Tiny — fastest, lowest accuracy": "Tiny — самая быстрая, наименее точная",
+    "Large — alias for Large v3": "Large — то же, что Large v3",
+    "Turbo — alias for Large v3 Turbo": "Turbo — то же, что Large v3 Turbo",
+    "{name} — custom model": "{name} — своя модель",
+    "Device": "Устройство", "Auto": "Авто", "CUDA (NVIDIA GPU)": "CUDA (видеокарта NVIDIA)", "CPU": "Процессор",
+    "Compute type": "Тип вычислений", "Default": "По умолчанию",
+    "float16 (GPU)": "float16 (видеокарта)", "int8_float16 (GPU, low VRAM)": "int8_float16 (видеокарта, мало памяти)",
+    "int8 (CPU)": "int8 (процессор)",
+    "MLX uses the Apple Silicon GPU through Metal; CPU cores continue handling audio and app work.":
+      "MLX использует видеокарту Apple Silicon через Metal; звук и сама программа работают на процессоре.",
+    "Device and compute type apply to faster-whisper CPU/CUDA. Saving restarts the managed gateway.":
+      "Устройство и тип вычислений относятся к faster-whisper. При сохранении сервер перезапускается.",
+    "Advanced connection settings": "Дополнительные настройки подключения",
+    "Gateway URL": "Адрес сервера",
+    "Change this only when connecting to a gateway at a custom address.": "Меняйте, только если сервер находится по другому адресу.",
+    // System page
+    "Updates": "Обновления",
+    "The app only tells you about a new version; it downloads nothing by itself.":
+      "Программа только сообщает о новой версии и сама ничего не скачивает.",
+    "Version {version}": "Версия {version}",
+    "Checked automatically every six hours.": "Проверяется автоматически каждые шесть часов.",
+    "Check now": "Проверить сейчас", "Releases page": "Страница выпусков",
+    "Checking…": "Проверяю…",
+    "You have the latest version.": "У вас последняя версия.",
+    "Version {version} is available.": "Доступна версия {version}.",
+    "Could not reach GitHub. It will be checked again later.": "Не удалось связаться с GitHub. Проверка повторится позже.",
+    // Status line
+    "Transcript copied to clipboard.": "Расшифровка скопирована в буфер обмена.",
+    "Could not copy transcript: {error}": "Не удалось скопировать расшифровку: {error}",
+    "Press the shortcut you want to use. Press Escape to cancel.": "Нажмите нужное сочетание. Escape — отмена.",
+    "Shortcut capture cancelled.": "Ввод сочетания отменён.",
+    "Shortcut cleared. Save settings to apply it.": "Сочетание очищено. Сохраните настройки, чтобы применить.",
+    "Shortcut captured: {shortcut}. Save settings to apply it.": "Сочетание: {shortcut}. Сохраните настройки, чтобы применить.",
+    "Settings saved.": "Настройки сохранены.", "Save failed: {error}": "Не удалось сохранить: {error}",
+    "Recording…": "Идёт запись…", "Stopped.": "Остановлено.",
+    "Starting server…": "Запускаю сервер…",
+    "Server start requested. Waiting for readiness…": "Сервер запускается. Жду готовности…",
+    "Server start failed: {error}": "Не удалось запустить сервер: {error}",
+    "Restarting server…": "Перезапускаю сервер…",
+    "Server restart requested. Waiting for readiness…": "Сервер перезапускается. Жду готовности…",
+    "Server restart failed: {error}": "Не удалось перезапустить сервер: {error}",
+    "Stopping server…": "Останавливаю сервер…", "Managed server stopped.": "Сервер остановлен.",
+    "Server was not stopped: {error}": "Сервер не остановлен: {error}",
+    "HUD hidden.": "HUD скрыт.", "Could not hide HUD: {error}": "Не удалось скрыть HUD: {error}",
+    "Focus a text field anywhere — inserting in 3 seconds…": "Щёлкните в любое текстовое поле — вставка через 3 секунды…",
+    "Inserted via {via}.": "Вставлено способом {via}.", "Insertion failed: {error}": "Не удалось вставить: {error}",
+    "Voice clipboard cleared.": "Голосовой буфер очищен.",
+    "Latest transcript copied to clipboard.": "Последняя расшифровка скопирована в буфер обмена.",
+    "Failed to load config: {error}": "Не удалось загрузить настройки: {error}",
+  };
+  // Until the saved choice is loaded, follow the system language.
+  let uiLang = (navigator.language || "").toLowerCase().startsWith("ru") ? "ru" : "en";
+  function tr(text, values) {
+    const found = uiLang === "ru" ? RU[text] ?? text : text;
+    return values ? found.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "") : found;
+  }
+
+  // Text that is written in the markup: remember the English original of
+  // every text node and attribute once, then rewrite them on each language
+  // change. Elements marked data-dyn get their text from script instead.
+  const staticTexts = [];
+  const staticAttrs = [];
+  {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.nodeValue.trim() || node.parentElement.closest("script, style, [data-dyn]")) continue;
+      staticTexts.push([node, node.nodeValue]);
+    }
+    for (const el of document.querySelectorAll("[placeholder], [aria-label], optgroup[label]")) {
+      if (el.closest("[data-dyn]")) continue;
+      for (const attr of ["placeholder", "aria-label", "label"]) {
+        if (el.hasAttribute(attr)) staticAttrs.push([el, attr, el.getAttribute(attr)]);
+      }
+    }
+  }
+  function translateStatic() {
+    for (const [node, original] of staticTexts) {
+      const key = original.trim();
+      node.nodeValue = original.replace(key, tr(key));
+    }
+    for (const [el, attr, original] of staticAttrs) el.setAttribute(attr, tr(original));
+  }
 
   let config = null;
   let recordingHotkey = false;
@@ -392,10 +934,18 @@
     toastTimer = setTimeout(() => { toast.className = ""; }, 6000);
   }
 
+  let appStateNow = { state: "", label: "Not connected" };
   function setAppState(state, label) {
+    appStateNow = { state, label };
     const indicator = $("appState");
     indicator.className = `app-state ${state || ""}`.trim();
-    indicator.textContent = label;
+    indicator.textContent = tr(label);
+  }
+
+  let recordingNow = false;
+  function setRecording(recording) {
+    recordingNow = recording;
+    $("toggle").textContent = tr(recording ? "Stop Dictation" : "Start Dictation");
   }
 
   function updateProviderControls() {
@@ -411,22 +961,33 @@
     $("autohide_hud").disabled = !enabled;
   }
 
-  function setGatewayProgress(state, message = "") {
+  // Last gateway notice, kept so it can be redrawn in another language.
+  let gatewayNow = null;
+  function renderGatewayProgress() {
     const panel = $("gatewayProgress");
-    const model = ($("whisper_model").value || config?.whisper_model || "Whisper").trim();
+    if (!gatewayNow) {
+      panel.className = "";
+      return;
+    }
+    const { state, message, model } = gatewayNow;
     panel.className = `visible ${state === "ready" ? "ready" : state === "error" ? "error" : ""}`.trim();
     if (state === "ready") {
-      $("gatewayProgressTitle").textContent = "Speech model ready";
-      $("gatewayProgressHint").textContent = message || "You can start dictating now.";
-      notify("Speech model is ready. You can start dictating.", "ok");
+      $("gatewayProgressTitle").textContent = tr("Speech model ready");
+      $("gatewayProgressHint").textContent = tr("You can start dictating now.");
     } else if (state === "error") {
-      $("gatewayProgressTitle").textContent = "Could not start speech model";
+      $("gatewayProgressTitle").textContent = tr("Could not start speech model");
       $("gatewayProgressHint").textContent = message;
-      notify("Speech model failed to start. Check the gateway message.", "err");
     } else {
-      $("gatewayProgressTitle").textContent = `Downloading or loading ${model}...`;
-      $("gatewayProgressHint").textContent = "Please keep Whispr running. The first download can take several minutes.";
+      $("gatewayProgressTitle").textContent = tr("Downloading or loading {model}...", { model });
+      $("gatewayProgressHint").textContent = tr("Please keep Whispr running. The first download can take several minutes.");
     }
+  }
+  function setGatewayProgress(state, message = "") {
+    const model = ($("whisper_model").value || config?.whisper_model || "Whisper").trim();
+    gatewayNow = state ? { state, message, model } : null;
+    renderGatewayProgress();
+    if (state === "ready") notify(tr("Speech model is ready. You can start dictating."), "ok");
+    else if (state === "error") notify(tr("Speech model failed to start. Check the gateway message."), "err");
   }
 
   function loadTranscriptHistory() {
@@ -450,10 +1011,10 @@
       return;
     }
     const listening = state === "listening";
-    $("clipboardLoaderTitle").textContent = listening ? "Listening…" : "Transcribing…";
-    $("clipboardLoaderHint").textContent = listening
+    $("clipboardLoaderTitle").textContent = tr(listening ? "Listening…" : "Transcribing…");
+    $("clipboardLoaderHint").textContent = tr(listening
       ? "Speak naturally — live transcription is running."
-      : "Turning your recording into text.";
+      : "Turning your recording into text.");
     loader.classList.add("visible");
   }
 
@@ -473,7 +1034,9 @@
 
   function transcriptMeta(item) {
     const time = new Date(item.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    const duration = item.durationMs ? ` · ${(item.durationMs / 1000).toFixed(1)}s recording` : "";
+    const duration = item.durationMs
+      ? tr(" · {seconds}s recording", { seconds: (item.durationMs / 1000).toFixed(1) })
+      : "";
     return `${time}${duration}`;
   }
 
@@ -485,7 +1048,7 @@
     if (!transcriptHistory.length) {
       const empty = document.createElement("div");
       empty.className = "clipboard-empty";
-      empty.textContent = "Your completed dictations will appear here.";
+      empty.textContent = tr("Your completed dictations will appear here.");
       list.append(empty);
       return;
     }
@@ -501,7 +1064,7 @@
       meta.textContent = transcriptMeta(item);
       const copy = document.createElement("button");
       copy.className = "compact secondary clip-copy";
-      copy.textContent = "Copy";
+      copy.textContent = tr("Copy");
       copy.dataset.clipId = item.id;
       content.append(text, meta);
       row.append(content, copy);
@@ -525,11 +1088,11 @@
         if (!copied) throw new Error("clipboard access is unavailable");
       }
       const previous = button.textContent;
-      button.textContent = "Copied ✓";
-      status("Transcript copied to clipboard.", "ok");
+      button.textContent = tr("Copied ✓");
+      status(tr("Transcript copied to clipboard."), "ok");
       setTimeout(() => { button.textContent = previous; }, 1200);
     } catch (e) {
-      status(`Could not copy transcript: ${e}`, "err");
+      status(tr("Could not copy transcript: {error}", { error: e }), "err");
     }
   }
 
@@ -561,9 +1124,9 @@
     const mlx = $("stt_provider").value === "whisper_mlx";
     $("whisper_device").disabled = mlx;
     $("whisper_compute").disabled = mlx;
-    $("backendHint").textContent = mlx
+    $("backendHint").textContent = tr(mlx
       ? "MLX uses the Apple Silicon GPU through Metal; CPU cores continue handling audio and app work."
-      : "Device and compute type apply to faster-whisper CPU/CUDA. Saving restarts the managed gateway.";
+      : "Device and compute type apply to faster-whisper CPU/CUDA. Saving restarts the managed gateway.");
   }
 
   $("stt_provider").addEventListener("change", updateBackendControls);
@@ -572,7 +1135,7 @@
     const field = $(id);
     field.addEventListener("focus", () => {
       recordingHotkey = true;
-      status("Press the shortcut you want to use. Press Escape to cancel.");
+      status(tr("Press the shortcut you want to use. Press Escape to cancel."));
     });
 
     field.addEventListener("keydown", (event) => {
@@ -582,7 +1145,7 @@
       if (event.key === "Escape") {
         recordingHotkey = false;
         field.blur();
-        status("Shortcut capture cancelled.");
+        status(tr("Shortcut capture cancelled."));
         return;
       }
       const unmodified = !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey;
@@ -590,7 +1153,7 @@
         field.value = "";
         recordingHotkey = false;
         field.blur();
-        status("Shortcut cleared. Save settings to apply it.", "ok");
+        status(tr("Shortcut cleared. Save settings to apply it."), "ok");
         return;
       }
       const shortcut = shortcutFromEvent(event);
@@ -598,7 +1161,7 @@
       field.value = shortcut;
       recordingHotkey = false;
       field.blur();
-      status(`Shortcut captured: ${shortcut}. Save settings to apply it.`, "ok");
+      status(tr("Shortcut captured: {shortcut}. Save settings to apply it.", { shortcut }), "ok");
     });
   }
 
@@ -614,7 +1177,7 @@
     if (![...$("language").options].some((option) => option.value === configuredLanguage)) {
       const customLanguage = document.createElement("option");
       customLanguage.value = configuredLanguage;
-      customLanguage.textContent = `${configuredLanguage} (custom)`;
+      customLanguage.textContent = tr("{name} (custom)", { name: configuredLanguage });
       $("language").appendChild(customLanguage);
     }
     $("language").value = configuredLanguage;
@@ -630,7 +1193,7 @@
     if (![...$("whisper_model").options].some((option) => option.value === configuredModel)) {
       const custom = document.createElement("option");
       custom.value = configuredModel;
-      custom.textContent = `${configuredModel} — custom model`;
+      custom.textContent = tr("{name} — custom model", { name: configuredModel });
       $("whisper_model").appendChild(custom);
     }
     $("whisper_model").value = configuredModel;
@@ -648,7 +1211,7 @@
     if (selectedMicrophone && !microphones.includes(selectedMicrophone)) {
       const option = document.createElement("option");
       option.value = selectedMicrophone;
-      option.textContent = `${selectedMicrophone} (unavailable)`;
+      option.textContent = tr("{name} (unavailable)", { name: selectedMicrophone });
       $("microphone").append(option);
     }
     $("microphone").value = selectedMicrophone;
@@ -677,6 +1240,7 @@
       config.whisper_device = $("whisper_device").value;
       config.whisper_compute = $("whisper_compute").value;
       config.microphone = $("microphone").value || null;
+      config.ui_language = uiLang;
       config.dictionary = $("dictionary").value.split("\n").map(s => s.trim()).filter(Boolean);
       config.snippets = $("snippets").value.split("\n").map(s => s.trim()).filter(Boolean)
         .map((line) => {
@@ -688,18 +1252,18 @@
           };
         }).filter(Boolean);
       await invoke("save_config", { config });
-      status("Settings saved.", "ok");
+      status(tr("Settings saved."), "ok");
     } catch (e) {
-      status(`Save failed: ${e}`, "err");
+      status(tr("Save failed: {error}", { error: e }), "err");
     }
   });
 
   $("toggle").addEventListener("click", async () => {
     try {
       const recording = await invoke("toggle_dictation");
-      $("toggle").textContent = recording ? "Stop Dictation" : "Start Dictation";
+      setRecording(recording);
       setAppState(recording ? "recording" : "ready", recording ? "Recording" : "Ready");
-      status(recording ? "Recording…" : "Stopped.");
+      status(tr(recording ? "Recording…" : "Stopped."));
     } catch (e) {
       status(`${e}`, "err");
     }
@@ -707,55 +1271,55 @@
 
   $("startGateway").addEventListener("click", async () => {
     try {
-      status("Starting gateway…");
+      status(tr("Starting server…"));
       setGatewayProgress("starting");
       await invoke("start_gateway");
-      status("Gateway start requested. Check the event log for readiness.", "ok");
+      status(tr("Server start requested. Waiting for readiness…"), "ok");
     } catch (e) {
-      status(`Gateway start failed: ${e}`, "err");
+      status(tr("Server start failed: {error}", { error: e }), "err");
     }
   });
 
   $("restartGateway").addEventListener("click", async () => {
     try {
-      status("Restarting server…");
+      status(tr("Restarting server…"));
       setGatewayProgress("starting");
       await invoke("restart_gateway");
-      status("Server restart requested. Waiting for readiness…", "ok");
+      status(tr("Server restart requested. Waiting for readiness…"), "ok");
     } catch (e) {
-      status(`Server restart failed: ${e}`, "err");
+      status(tr("Server restart failed: {error}", { error: e }), "err");
     }
   });
 
   $("stopGateway").addEventListener("click", async () => {
     try {
-      status("Stopping server…");
+      status(tr("Stopping server…"));
       await invoke("stop_gateway");
-      status("Managed server stopped.", "ok");
+      status(tr("Managed server stopped."), "ok");
     } catch (e) {
-      status(`Server was not stopped: ${e}`, "err");
+      status(tr("Server was not stopped: {error}", { error: e }), "err");
     }
   });
 
   $("hideHud").addEventListener("click", async () => {
     try {
       await invoke("hide_hud");
-      status("HUD hidden.", "ok");
+      status(tr("HUD hidden."), "ok");
     } catch (e) {
-      status(`Could not hide HUD: ${e}`, "err");
+      status(tr("Could not hide HUD: {error}", { error: e }), "err");
     }
   });
 
   $("testInsert").addEventListener("click", async () => {
-    status("Focus a text field anywhere — inserting in 3 seconds…");
+    status(tr("Focus a text field anywhere — inserting in 3 seconds…"));
     try {
       const via = await invoke("test_insert", {
         text: "Hello from Whispr! ",
         method: $("insert_method").value,
       });
-      status(`Inserted via ${via}.`, "ok");
+      status(tr("Inserted via {via}.", { via }), "ok");
     } catch (e) {
-      status(`Insertion failed: ${e}`, "err");
+      status(tr("Insertion failed: {error}", { error: e }), "err");
     }
   });
 
@@ -774,14 +1338,14 @@
     transcriptHistory = [];
     saveTranscriptHistory();
     renderTranscriptHistory();
-    status("Voice clipboard cleared.");
+    status(tr("Voice clipboard cleared."));
   });
 
   listen("whispr://event", ({ payload }) => {
     switch (payload.kind) {
       case "status":
         log(payload.recording ? "● recording started" : "○ recording stopped");
-        $("toggle").textContent = payload.recording ? "Stop Dictation" : "Start Dictation";
+        setRecording(payload.recording);
         setAppState(payload.recording ? "recording" : "ready", payload.recording ? "Recording" : "Ready");
         if (payload.recording) setClipboardLoading("listening");
         else if ($("clipboardLoader").classList.contains("visible")) setClipboardLoading("transcribing");
@@ -795,10 +1359,11 @@
       case "inserted": log(`inserted via ${payload.via}`, "ok"); break;
       case "copied":
         log("latest transcript copied to clipboard", "ok");
-        status("Latest transcript copied to clipboard.", "ok");
+        status(tr("Latest transcript copied to clipboard."), "ok");
         break;
       case "gateway":
         log(`gateway: ${payload.message}`, payload.state === "error" ? "err" : payload.state === "ready" ? "ok" : "");
+        if (["ready", "external", "error"].includes(payload.state)) refreshGuide();
         if (payload.state === "starting") setGatewayProgress("starting", payload.message);
         else if (payload.state === "ready" || payload.state === "external") {
           setGatewayProgress("ready", payload.message);
@@ -806,8 +1371,9 @@
         } else if (payload.state === "error") {
           setGatewayProgress("error", payload.message);
           setAppState("", "Needs attention");
+          if (payload.message.startsWith("no gateway found")) showPage("local");
         } else if (payload.state === "stopped") {
-          $("gatewayProgress").className = "";
+          setGatewayProgress(null);
           setAppState("", "Not connected");
         }
         break;
@@ -818,8 +1384,314 @@
     }
   });
 
+  // ---- Local models setup guide -------------------------------------------
+  // Texts for the guide in both languages. {placeholders} are filled from
+  // the `local_setup_info` command.
+  const GUIDE_TEXT = {
+    en: {
+      title: "Local models setup", navTitle: "Local models",
+      subtitle: "What this computer needs to recognize speech offline.",
+      gpu: "GPU", cpu: "CPU",
+      stateReady: "Ready", stateNeeded: "Setup needed", stateChecking: "Checking…",
+      noteHasEngine: "This copy already has a speech engine: {gateway}. Step 3 is done — check the other steps only if something does not work.",
+      pythonTitle: "Install Python 3.11 or newer",
+      pythonText: "The speech engine runs on Python. Install a current version and tick “Add python.exe to PATH” in the installer, then press “Check again”.",
+      pythonMissing: "Not found",
+      pythonUnsupported: "{python} — too old, need 3.11+",
+      pythonLink: "Open python.org",
+      gpuTitle: "Graphics card",
+      gpuTextGpu: "An NVIDIA card with a current driver makes recognition faster than real time. Nothing else is needed: the CUDA libraries are installed in step 3.",
+      gpuTextCpu: "CPU mode works on any computer but is slow with large models — use the Small model.",
+      gpuTextMac: "Apple Silicon uses the built-in GPU through MLX. Nothing to install here.",
+      gpuMissing: "No NVIDIA driver",
+      gpuNotNeeded: "Not needed",
+      gpuLink: "NVIDIA drivers",
+      engineTitle: "Install the speech engine",
+      engineText: "The engine files are already unpacked to {dir}. Open {shell}, paste these commands and wait until they finish:",
+      engineSizeGpu: "Downloads roughly 2–3 GB of packages (Whisper runtime and CUDA libraries). Run it once; updates of the app keep this folder.",
+      engineSizeCpu: "Downloads a few hundred MB of packages. Run it once; updates of the app keep this folder.",
+      engineDone: "Installed", engineTodo: "Not installed",
+      copy: "Copy commands", copied: "Copied ✓",
+      settingsTitle: "Choose the engine settings",
+      settingsTextGpu: "On the “Speech engine” page: provider Local Whisper, device CUDA, compute type float16, model Large v3 Turbo (fast) or Large v3 (most accurate). Then press “Save Changes”.",
+      settingsTextCpu: "On the “Speech engine” page: provider Local Whisper, device CPU, compute type int8, model Small. Then press “Save Changes”.",
+      settingsTextMac: "On the “Speech engine” page: provider MLX Whisper. Then press “Save Changes”.",
+      apply: "Fill in these settings", applied: "Settings filled in — press “Save Changes” to apply them.",
+      startTitle: "Start the server and wait for the model",
+      startText: "The first start downloads the chosen model: Large v3 ≈ 3 GB, Large v3 Turbo ≈ 1.6 GB, Small ≈ 0.5 GB. Keep the app open; when the indicator in the top right corner says “Ready”, press the hotkey and speak.",
+      startLog: "If it does not start, the reason is in {log}.",
+      start: "Start server", recheck: "Check again",
+      updateText: "Version {latest} is available (you have {version}).", updateButton: "Download",
+    },
+    ru: {
+      title: "Настройка локальных моделей", navTitle: "Локальные модели",
+      subtitle: "Что нужно этому компьютеру, чтобы распознавать речь без интернета.",
+      gpu: "Видеокарта", cpu: "Процессор",
+      stateReady: "Готово", stateNeeded: "Нужна настройка", stateChecking: "Проверка…",
+      noteHasEngine: "У этой копии уже есть движок распознавания: {gateway}. Шаг 3 выполнен — остальные шаги проверяйте, только если что-то не работает.",
+      pythonTitle: "Установите Python 3.11 или новее",
+      pythonText: "Движок распознавания работает на Python. Установите актуальную версию, в установщике отметьте «Add python.exe to PATH», затем нажмите «Проверить снова».",
+      pythonMissing: "Не найден",
+      pythonUnsupported: "{python} — устарел, нужен 3.11+",
+      pythonLink: "Открыть python.org",
+      gpuTitle: "Видеокарта",
+      gpuTextGpu: "С видеокартой NVIDIA и свежим драйвером распознавание идёт быстрее реального времени. Больше ничего ставить не нужно: библиотеки CUDA установятся на шаге 3.",
+      gpuTextCpu: "Режим процессора работает на любом компьютере, но с большими моделями медленный — выберите модель Small.",
+      gpuTextMac: "На Apple Silicon используется встроенная видеокарта через MLX. Здесь ничего ставить не нужно.",
+      gpuMissing: "Драйвер NVIDIA не найден",
+      gpuNotNeeded: "Не требуется",
+      gpuLink: "Драйверы NVIDIA",
+      engineTitle: "Установите движок распознавания",
+      engineText: "Файлы движка уже распакованы в {dir}. Откройте {shell}, вставьте эти команды и дождитесь их завершения:",
+      engineSizeGpu: "Скачается примерно 2–3 ГБ пакетов (Whisper и библиотеки CUDA). Делается один раз; при обновлении программы эта папка сохраняется.",
+      engineSizeCpu: "Скачается несколько сотен МБ пакетов. Делается один раз; при обновлении программы эта папка сохраняется.",
+      engineDone: "Установлен", engineTodo: "Не установлен",
+      copy: "Скопировать команды", copied: "Скопировано ✓",
+      settingsTitle: "Выберите настройки движка",
+      settingsTextGpu: "На странице «Движок речи»: провайдер — Local Whisper, устройство — CUDA, тип вычислений — float16, модель — Large v3 Turbo (быстрая) или Large v3 (самая точная). Затем нажмите «Сохранить».",
+      settingsTextCpu: "На странице «Движок речи»: провайдер — Local Whisper, устройство — CPU, тип вычислений — int8, модель — Small. Затем нажмите «Сохранить».",
+      settingsTextMac: "На странице «Движок речи»: провайдер — MLX Whisper. Затем нажмите «Сохранить».",
+      apply: "Заполнить эти настройки", applied: "Настройки заполнены — нажмите «Сохранить», чтобы применить.",
+      startTitle: "Запустите сервер и дождитесь модели",
+      startText: "При первом запуске скачивается выбранная модель: Large v3 ≈ 3 ГБ, Large v3 Turbo ≈ 1,6 ГБ, Small ≈ 0,5 ГБ. Не закрывайте программу; когда индикатор в правом верхнем углу покажет «Готово», нажмите горячую клавишу и говорите.",
+      startLog: "Если сервер не запускается, причина записана в {log}.",
+      start: "Запустить сервер", recheck: "Проверить снова",
+      updateText: "Доступна версия {latest} (у вас {version}).", updateButton: "Скачать",
+    },
+  };
+  let guideInfo = null;
+  let guideBackend = null; // "gpu" | "cpu"; chosen from the detected hardware until the user picks
+  let latestVersion = "";
+  let currentPage = "home";
+
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
+  function setPill(id, text, cls) {
+    $(id).textContent = text;
+    $(id).className = `pill ${cls || ""}`.trim();
+  }
+
+  function renderGuide() {
+    const t = GUIDE_TEXT[uiLang];
+    const info = guideInfo;
+    $("guideTitle").textContent = t.navTitle;
+    if (currentPage === "local") $("pageTitle").textContent = t.title;
+    $("guideSubtitle").textContent = t.subtitle;
+    $("gPythonTitle").textContent = t.pythonTitle;
+    $("gPythonText").textContent = t.pythonText;
+    $("gPythonLink").textContent = t.pythonLink;
+    $("gGpuTitle").textContent = t.gpuTitle;
+    $("gGpuLink").textContent = t.gpuLink;
+    $("gEngineTitle").textContent = t.engineTitle;
+    $("gCopy").textContent = t.copy;
+    $("gSettingsTitle").textContent = t.settingsTitle;
+    $("gApply").textContent = t.apply;
+    $("gStartTitle").textContent = t.startTitle;
+    $("gStartText").textContent = t.startText;
+    $("gStart").textContent = t.start;
+    $("gRecheck").textContent = t.recheck;
+    for (const b of document.querySelectorAll("[data-backend]")) {
+      b.textContent = t[b.dataset.backend];
+    }
+    if (latestVersion && info) {
+      $("updateText").textContent = fill(t.updateText, { latest: latestVersion, version: info.version });
+      $("openReleases").textContent = t.updateButton;
+    }
+    if (!info) {
+      setPill("guideState", t.stateChecking);
+      return;
+    }
+
+    const mac = info.platform === "macos";
+    const backend = mac ? "gpu" : guideBackend || (info.gpu ? "gpu" : "cpu");
+    $("guideBackend").hidden = mac;
+    for (const b of document.querySelectorAll("[data-backend]")) {
+      b.setAttribute("aria-pressed", String(b.dataset.backend === backend));
+    }
+
+    const engineReady = Boolean(info.gateway);
+    setPill("guideState", engineReady ? t.stateReady : t.stateNeeded, engineReady ? "good" : "warn");
+    $("navLocalDot").hidden = engineReady;
+    // A gateway found outside the per-user folder (bundled sidecar, repo
+    // checkout) means the manual install step does not apply.
+    const ownEngine = engineReady && !info.venv_ready;
+    $("guideNote").hidden = !ownEngine;
+    $("guideNote").textContent = ownEngine ? fill(t.noteHasEngine, info) : "";
+
+    if (!info.python) setPill("gPythonState", t.pythonMissing, ownEngine ? "" : "bad");
+    else if (!info.python_supported) setPill("gPythonState", fill(t.pythonUnsupported, info), "warn");
+    else setPill("gPythonState", info.python, "good");
+
+    $("gGpuLink").hidden = mac || backend === "cpu";
+    if (mac) {
+      $("gGpuText").textContent = t.gpuTextMac;
+      setPill("gGpuState", t.gpuNotNeeded);
+    } else if (backend === "cpu") {
+      $("gGpuText").textContent = t.gpuTextCpu;
+      setPill("gGpuState", t.gpuNotNeeded);
+    } else {
+      $("gGpuText").textContent = t.gpuTextGpu;
+      setPill("gGpuState", info.gpu || t.gpuMissing, info.gpu ? "good" : "bad");
+    }
+
+    const shell = info.platform === "windows" ? "PowerShell" : "Terminal";
+    $("gEngineText").textContent = fill(t.engineText, { dir: info.gateway_dir, shell });
+    $("gCommands").textContent = backend === "gpu" ? info.commands_gpu : info.commands_cpu;
+    $("gEngineSize").textContent = backend === "gpu" && !mac ? t.engineSizeGpu : t.engineSizeCpu;
+    setPill("gEngineState", engineReady ? t.engineDone : t.engineTodo, engineReady ? "good" : "warn");
+
+    $("gSettingsText").textContent = mac ? t.settingsTextMac
+      : backend === "gpu" ? t.settingsTextGpu : t.settingsTextCpu;
+    $("gStartLog").textContent = fill(t.startLog, { log: info.log_path });
+  }
+
+  async function refreshGuide() {
+    try {
+      const first = guideInfo === null;
+      guideInfo = await invoke("local_setup_info");
+      $("appVersion").textContent = guideInfo.version;
+      renderUpdateState();
+      renderGuide();
+      // Nothing to start yet: show the guide instead of a bare error.
+      if (first && !guideInfo.gateway) showPage("local");
+    } catch (e) {
+      log(`setup check failed: ${e}`, "err");
+    }
+  }
+
+  for (const b of document.querySelectorAll("[data-backend]")) {
+    b.addEventListener("click", () => { guideBackend = b.dataset.backend; renderGuide(); });
+  }
+  const openLink = (key) => invoke("open_link", { key }).catch((e) => status(`${e}`, "err"));
+  $("gPythonLink").addEventListener("click", () => openLink("python"));
+  $("gGpuLink").addEventListener("click", () => openLink("nvidia"));
+  $("openReleases").addEventListener("click", () => openLink("releases"));
+  $("gRecheck").addEventListener("click", refreshGuide);
+  $("gStart").addEventListener("click", () => $("startGateway").click());
+  $("gCopy").addEventListener("click", async () => {
+    await copyTranscript($("gCommands").textContent, $("gCopy"));
+    status("");
+  });
+  $("gApply").addEventListener("click", () => {
+    const mac = guideInfo?.platform === "macos";
+    const gpu = document.querySelector('[data-backend="gpu"]').getAttribute("aria-pressed") === "true";
+    if (mac) {
+      $("stt_provider").value = "whisper_mlx";
+    } else {
+      $("stt_provider").value = "whisper_local";
+      $("whisper_device").value = gpu ? "cuda" : "cpu";
+      $("whisper_compute").value = gpu ? "float16" : "int8";
+      if (!gpu) $("whisper_model").value = "small";
+    }
+    updateProviderControls();
+    updateBackendControls();
+    showPage("engine");
+    status(GUIDE_TEXT[uiLang].applied, "ok");
+  });
+
+  // ---- Update notice ---------------------------------------------------
+  // Asks GitHub for the latest release; only shows a notice, downloads nothing.
+  // [text, values] of the line under the version, redrawn on a language change.
+  let updateStateNow = ["Checked automatically every six hours."];
+  function renderUpdateState() {
+    $("updateVersion").textContent = tr("Version {version}", { version: guideInfo?.version || "" });
+    $("updateState").textContent = tr(...updateStateNow);
+  }
+  function setUpdateState(text, values) {
+    updateStateNow = [text, values];
+    renderUpdateState();
+  }
+  async function checkForUpdate() {
+    setUpdateState("Checking…");
+    try {
+      const response = await fetch(
+        "https://api.github.com/repos/DmitryGrigorov/NovaWhisper/releases/latest",
+        { headers: { Accept: "application/vnd.github+json" } },
+      );
+      // 404 = nothing has been released yet.
+      if (!response.ok && response.status !== 404) throw new Error(`HTTP ${response.status}`);
+      const tag = response.ok ? String((await response.json()).tag_name || "").replace(/^v/i, "") : "";
+      if (!tag || !(await invoke("is_newer_version", { latest: tag }))) {
+        setUpdateState("You have the latest version.");
+        return;
+      }
+      latestVersion = tag;
+      setUpdateState("Version {version} is available.", { version: tag });
+      $("updateBanner").classList.add("visible");
+      renderGuide();
+    } catch (_) {
+      // Offline or rate-limited: the next interval tries again.
+      setUpdateState("Could not reach GitHub. It will be checked again later.");
+    }
+  }
+  $("checkUpdate").addEventListener("click", checkForUpdate);
+  $("openReleasesPage").addEventListener("click", () => openLink("releases"));
+  setTimeout(checkForUpdate, 60 * 1000);
+  setInterval(checkForUpdate, 6 * 60 * 60 * 1000);
+
+  // ---- Pages ------------------------------------------------------------
+  const PAGE_TITLES = {
+    home: "Home", dictation: "Dictation", text: "Text", engine: "Speech engine", system: "System",
+  };
+  function showPage(name, keepScroll = false) {
+    currentPage = name;
+    for (const page of document.querySelectorAll("section.page")) {
+      page.classList.toggle("active", page.dataset.page === name);
+    }
+    for (const item of document.querySelectorAll(".nav-item")) {
+      if (item.dataset.page === name) item.setAttribute("aria-current", "page");
+      else item.removeAttribute("aria-current");
+    }
+    $("pageTitle").textContent = name === "local" ? GUIDE_TEXT[uiLang].title : tr(PAGE_TITLES[name]);
+    if (!keepScroll) $("content").scrollTop = 0;
+  }
+  for (const item of document.querySelectorAll(".nav-item")) {
+    item.addEventListener("click", () => showPage(item.dataset.page));
+  }
+
+  // ---- Interface language ------------------------------------------------
+  // Redraw everything that carries text. Static markup goes through
+  // translateStatic(); the rest is redrawn from the state kept above.
+  function applyLanguage() {
+    document.documentElement.lang = uiLang;
+    $("ui_language").value = uiLang;
+    for (const b of document.querySelectorAll("[data-ui-lang]")) {
+      b.setAttribute("aria-pressed", String(b.dataset.uiLang === uiLang));
+    }
+    translateStatic();
+    setAppState(appStateNow.state, appStateNow.label);
+    setRecording(recordingNow);
+    renderTranscriptHistory();
+    updateBackendControls();
+    renderGatewayProgress();
+    renderUpdateState();
+    renderGuide();
+    showPage(currentPage, true);
+    status("");
+  }
+  // The choice is saved at once, without waiting for "Save Changes": the
+  // tray menu and the HUD read it from the config.
+  async function setLanguage(lang) {
+    uiLang = lang === "ru" ? "ru" : "en";
+    applyLanguage();
+    if (!config || config.ui_language === uiLang) return;
+    config.ui_language = uiLang;
+    try {
+      await invoke("save_config", { config });
+    } catch (e) {
+      status(tr("Save failed: {error}", { error: e }), "err");
+    }
+  }
+  for (const b of document.querySelectorAll("[data-ui-lang]")) {
+    b.addEventListener("click", () => setLanguage(b.dataset.uiLang));
+  }
+
   loadTranscriptHistory();
-  load().catch((e) => status(`Failed to load config: ${e}`, "err"));
+  applyLanguage();
+  load()
+    // First run: no language saved yet, so keep the one guessed from the system.
+    .then(() => setLanguage(config.ui_language || uiLang))
+    .catch((e) => status(tr("Failed to load config: {error}", { error: e }), "err"))
+    .finally(refreshGuide);
 </script>
 </body>
 </html>
