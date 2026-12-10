@@ -28,6 +28,7 @@ use whispr_core::AppConfig;
 
 use crate::dictation::EVENT;
 use crate::local_setup;
+use crate::model_download::{DownloadWatch, Progress};
 
 /// Total time we wait for `/healthz` after spawning. The first run of a large
 /// Whisper model downloads several GB, so this is deliberately generous.
@@ -79,6 +80,20 @@ fn emit(app: &AppHandle, state: &str, message: String) {
 }
 
 /// Start the managed gateway in the background if needed.
+/// Model download progress while the gateway starts. Sent about once a
+/// second, so it is not logged and carries no message.
+fn emit_downloaded(app: &AppHandle, progress: Progress) {
+    let _ = app.emit(
+        EVENT,
+        json!({
+            "kind": "gateway",
+            "state": "starting",
+            "downloaded_bytes": progress.downloaded,
+            "total_bytes": progress.total,
+        }),
+    );
+}
+
 pub fn ensure(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -86,6 +101,17 @@ pub fn ensure(app: &AppHandle) {
         let _guard = state.ensure_lock.lock().await;
         ensure_inner(&app).await;
     });
+}
+
+/// True when a settings change needs the managed gateway restarted: the
+/// model, device and provider are read by the gateway only at its start.
+pub fn settings_changed(previous: &AppConfig, current: &AppConfig) -> bool {
+    previous.manage_gateway != current.manage_gateway
+        || previous.gateway_url != current.gateway_url
+        || previous.stt_provider != current.stt_provider
+        || previous.whisper_model != current.whisper_model
+        || previous.whisper_device != current.whisper_device
+        || previous.whisper_compute != current.whisper_compute
 }
 
 /// Stop the managed gateway (if we own one) and start it again with the
@@ -204,6 +230,8 @@ async fn ensure_inner(app: &AppHandle) {
         "starting",
         format!("starting gateway on {host}:{port} ({})", launch.describe()),
     );
+    let mut downloads = DownloadWatch::start();
+    let mut downloaded = None;
     let child = match spawn_gateway(&launch, &host, port, &cfg) {
         Ok(child) => child,
         Err(e) => {
@@ -245,6 +273,13 @@ async fn ensure_inner(app: &AppHandle) {
         if healthz(&host, port).await {
             emit(app, "ready", format!("gateway ready on {host}:{port}"));
             return;
+        }
+        let now = downloads.progress();
+        if now != downloaded {
+            downloaded = now;
+            if let Some(progress) = now {
+                emit_downloaded(app, progress);
+            }
         }
         if elapsed == 20 {
             emit(
@@ -331,6 +366,10 @@ fn spawn_gateway(
 
     // Hugging Face Xet downloads are known to stall on some Windows setups.
     cmd.env("HF_HUB_DISABLE_XET", "1");
+    // The gateway exits by itself when this process is gone (see
+    // server/gateway/app/parent_watch.py), so a killed or crashed app never
+    // leaves a gateway that the next start would mistake for an external one.
+    cmd.env("WHISPR_PARENT_PID", std::process::id().to_string());
     if !cfg.stt_provider.is_empty() && cfg.stt_provider != "auto" {
         cmd.env("WHISPR_STT_PROVIDER", &cfg.stt_provider);
     }
@@ -574,8 +613,11 @@ async fn healthz(host: &str, port: u16) -> bool {
     } else {
         format!("{host}:{port}")
     };
+    // Loopback only, so a short wait is enough. On Windows a closed port
+    // takes the whole timeout to refuse, and the startup loop (and with it
+    // the download progress) ticks only once per attempt.
     let connect = tokio::net::TcpStream::connect(&addr);
-    let Ok(Ok(mut stream)) = tokio::time::timeout(Duration::from_secs(2), connect).await else {
+    let Ok(Ok(mut stream)) = tokio::time::timeout(Duration::from_millis(500), connect).await else {
         return false;
     };
     let request = format!("GET /healthz HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
@@ -612,6 +654,35 @@ mod tests {
             Some(("::1".into(), 8765))
         );
         assert_eq!(endpoint("not a url"), None);
+    }
+
+    #[test]
+    fn engine_settings_restart_the_gateway() {
+        let base = AppConfig::default();
+        assert!(!settings_changed(&base, &base.clone()));
+
+        // Settings the gateway never sees must not restart it.
+        let mut other = base.clone();
+        other.hotkey = "ctrl+alt+f9".into();
+        other.language = "ru".into();
+        other.ui_language = "ru".into();
+        other.show_hud = !base.show_hud;
+        other.dictionary = vec!["Whispr".into()];
+        assert!(!settings_changed(&base, &other));
+
+        let changes: [fn(&mut AppConfig); 6] = [
+            |c| c.whisper_model = "distil-large-v3.5".into(),
+            |c| c.whisper_device = "cpu".into(),
+            |c| c.whisper_compute = "int8".into(),
+            |c| c.stt_provider = "mock".into(),
+            |c| c.gateway_url = "ws://127.0.0.1:9000/v1/stream".into(),
+            |c| c.manage_gateway = !c.manage_gateway,
+        ];
+        for change in changes {
+            let mut changed = base.clone();
+            change(&mut changed);
+            assert!(settings_changed(&base, &changed));
+        }
     }
 
     #[test]

@@ -739,7 +739,7 @@
     "Home": "Главная", "Dictation": "Диктовка", "Text": "Текст",
     "Speech engine": "Движок речи", "System": "Система",
     // State indicator and footer
-    "Not connected": "Нет связи", "Ready": "Готово", "Recording": "Запись",
+    "Not connected": "Нет связи", "Starting": "Запуск", "Ready": "Готово", "Recording": "Запись",
     "Needs attention": "Нужно внимание", "Save Changes": "Сохранить", "Download": "Скачать",
     // Home
     "Voice to text, anywhere. Press the global hotkey in any app to dictate.":
@@ -757,9 +757,15 @@
     "What the app and the speech server are doing right now.": "Что сейчас делают программа и сервер распознавания.",
     // Gateway notice
     "Speech model ready": "Модель готова",
+    "Using a speech server that is already running": "Используется уже запущенный сервер распознавания",
+    "This app did not start it, so the model and device chosen here do not apply to it.":
+      "Его запустила не эта программа, поэтому выбранные здесь модель и устройство к нему не применяются.",
     "You can start dictating now.": "Можно диктовать.",
     "Could not start speech model": "Не удалось запустить модель",
     "Downloading or loading {model}...": "Загружается модель {model}…",
+    "Downloading {model}: {size}": "Скачивается модель {model}: {size}",
+    "Downloading {model}: {size} of {total}, {left} left": "Скачивается модель {model}: {size} из {total}, осталось {left}",
+    "{n} KB": "{n} КБ", "{n} MB": "{n} МБ", "{n} GB": "{n} ГБ",
     "Please keep Whispr running. The first download can take several minutes.":
       "Не закрывайте Whispr. Первая загрузка может занять несколько минут.",
     "Speech model is ready. You can start dictating.": "Модель готова. Можно диктовать.",
@@ -961,6 +967,17 @@
     $("autohide_hud").disabled = !enabled;
   }
 
+  // 1536 -> "2 KB", 5 MB and up with one decimal, GB with two.
+  function formatBytes(bytes) {
+    const KB = 1024, MB = KB * 1024, GB = MB * 1024;
+    const [value, unit, digits] = bytes >= GB ? [bytes / GB, "{n} GB", 2]
+      : bytes >= MB ? [bytes / MB, "{n} MB", 1]
+      : [bytes / KB, "{n} KB", 0];
+    const n = value.toLocaleString(uiLang === "ru" ? "ru-RU" : "en-US",
+      { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    return tr(unit, { n });
+  }
+
   // Last gateway notice, kept so it can be redrawn in another language.
   let gatewayNow = null;
   function renderGatewayProgress() {
@@ -969,24 +986,45 @@
       panel.className = "";
       return;
     }
-    const { state, message, model } = gatewayNow;
+    const { state, message, model, downloaded, total } = gatewayNow;
     panel.className = `visible ${state === "ready" ? "ready" : state === "error" ? "error" : ""}`.trim();
-    if (state === "ready") {
+    if (state === "external") {
+      // A server this app did not start: it keeps its own model and device.
+      panel.className = "visible";
+      $("gatewayProgressTitle").textContent = tr("Using a speech server that is already running");
+      $("gatewayProgressHint").textContent = tr("This app did not start it, so the model and device chosen here do not apply to it.");
+    } else if (state === "ready") {
       $("gatewayProgressTitle").textContent = tr("Speech model ready");
       $("gatewayProgressHint").textContent = tr("You can start dictating now.");
     } else if (state === "error") {
       $("gatewayProgressTitle").textContent = tr("Could not start speech model");
       $("gatewayProgressHint").textContent = message;
     } else {
-      $("gatewayProgressTitle").textContent = tr("Downloading or loading {model}...", { model });
+      // A size is known only while the model is coming from the internet.
+      // The full size is known a moment later, from the model's file list.
+      $("gatewayProgressTitle").textContent = downloaded == null
+        ? tr("Downloading or loading {model}...", { model })
+        : total == null
+          ? tr("Downloading {model}: {size}", { model, size: formatBytes(downloaded) })
+          : tr("Downloading {model}: {size} of {total}, {left} left", {
+              model,
+              size: formatBytes(downloaded),
+              total: formatBytes(total),
+              left: formatBytes(Math.max(0, total - downloaded)),
+            });
       $("gatewayProgressHint").textContent = tr("Please keep Whispr running. The first download can take several minutes.");
     }
   }
   function setGatewayProgress(state, message = "") {
     const model = ($("whisper_model").value || config?.whisper_model || "Whisper").trim();
-    gatewayNow = state ? { state, message, model } : null;
+    // Another "starting" notice must not drop the size shown so far.
+    const keep = state === "starting" && gatewayNow?.state === "starting";
+    const downloaded = keep ? gatewayNow.downloaded : null;
+    const total = keep ? gatewayNow.total : null;
+    gatewayNow = state ? { state, message, model, downloaded, total } : null;
     renderGatewayProgress();
     if (state === "ready") notify(tr("Speech model is ready. You can start dictating."), "ok");
+    else if (state === "external") notify(tr("Using a speech server that is already running"), "ok");
     else if (state === "error") notify(tr("Speech model failed to start. Check the gateway message."), "err");
   }
 
@@ -1362,11 +1400,25 @@
         status(tr("Latest transcript copied to clipboard."), "ok");
         break;
       case "gateway":
+        if (payload.downloaded_bytes != null) {
+          // Progress tick, about once a second: update the notice only.
+          if (gatewayNow?.state !== "starting") {
+            setGatewayProgress("starting");
+            setAppState("", "Starting");
+          }
+          gatewayNow.downloaded = payload.downloaded_bytes;
+          gatewayNow.total = payload.total_bytes ?? null;
+          renderGatewayProgress();
+          break;
+        }
         log(`gateway: ${payload.message}`, payload.state === "error" ? "err" : payload.state === "ready" ? "ok" : "");
         if (["ready", "external", "error"].includes(payload.state)) refreshGuide();
-        if (payload.state === "starting") setGatewayProgress("starting", payload.message);
+        if (payload.state === "starting") {
+          setGatewayProgress("starting", payload.message);
+          setAppState("", "Starting");
+        }
         else if (payload.state === "ready" || payload.state === "external") {
-          setGatewayProgress("ready", payload.message);
+          setGatewayProgress(payload.state, payload.message);
           setAppState("ready", "Ready");
         } else if (payload.state === "error") {
           setGatewayProgress("error", payload.message);

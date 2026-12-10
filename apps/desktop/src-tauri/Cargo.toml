@@ -18,3 +18,4 @@ tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-global-shortcut = "2"
 whispr-core = { path = "../../../core" }
 whispr-insert = { path = "../../../platform/insert" }
+tauri-plugin-single-instance = "2"

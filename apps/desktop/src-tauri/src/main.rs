@@ -2,8 +2,12 @@
 
 mod dictation;
 mod gateway;
+mod instance;
 mod lang;
 mod local_setup;
+mod model_download;
+#[cfg(test)]
+mod ui_checks;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -37,12 +41,7 @@ fn save_config(app: AppHandle, config: AppConfig) -> Result<(), String> {
     if previous.show_hud && !config.show_hud {
         dictation::hide_hud(&app);
     }
-    let gateway_changed = previous.manage_gateway != config.manage_gateway
-        || previous.gateway_url != config.gateway_url
-        || previous.stt_provider != config.stt_provider
-        || previous.whisper_model != config.whisper_model
-        || previous.whisper_device != config.whisper_device
-        || previous.whisper_compute != config.whisper_compute;
+    let gateway_changed = gateway::settings_changed(&previous, &config);
     if previous.ui_language != config.ui_language {
         lang::apply_tray_language(&app, &config.ui_language);
     }
@@ -147,7 +146,17 @@ fn is_copy_latest_shortcut(shortcut: &Shortcut, config: &AppConfig) -> bool {
         && config.copy_latest_hotkey.parse::<Shortcut>().ok().as_ref() == Some(shortcut)
 }
 
+/// Bring the settings window to the front (tray menu, second app start).
+fn show_settings(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
 fn main() {
+    instance::wait_for_replaced_instance();
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
@@ -155,6 +164,13 @@ fn main() {
         .init();
 
     tauri::Builder::default()
+        // Must be the first plugin. One app and one gateway at a time: two
+        // instances would fight over the hotkeys, and the second one could
+        // not restart the first one's gateway, so model changes made in it
+        // would never apply. A new start replaces the running instance.
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            instance::replaced_by(app, &args, &cwd);
+        }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -269,12 +285,7 @@ fn main() {
                         let app = app.clone();
                         std::thread::spawn(move || dictation::copy_latest(&app));
                     }
-                    "settings" => {
-                        if let Some(win) = app.get_webview_window("main") {
-                            let _ = win.show();
-                            let _ = win.set_focus();
-                        }
-                    }
+                    "settings" => show_settings(app),
                     "restart-gateway" => gateway::restart(app),
                     "quit" => app.exit(0),
                     _ => {}
