@@ -101,7 +101,8 @@ pub enum TrayStatus {
 /// Swap the tray icon and tooltip to match the dictation state: red dot while
 /// recording, amber dot while a transcript is pending, app icon when idle.
 pub fn set_tray_status(app: &AppHandle, status: TrayStatus) {
-    let Some(tray) = app.tray_by_id("whispr-tray") else {
+    crate::tray::set_recording(app, matches!(status, TrayStatus::Recording));
+    let Some(tray) = app.tray_by_id(crate::tray::TRAY_ID) else {
         return;
     };
     let text = crate::lang::tray_text(&AppConfig::load().ui_language);

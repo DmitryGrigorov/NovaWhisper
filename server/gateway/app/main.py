@@ -14,6 +14,7 @@ import time
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
+from . import parent_watch
 from .polish import polish
 from .providers import create_session, resolve_provider_name
 
@@ -29,6 +30,8 @@ VALID_POLISH_MODES = {"none", "fillers", "full"}
 
 @contextlib.asynccontextmanager
 async def lifespan(_app: FastAPI):
+    # Started by the desktop app: do not outlive it.
+    parent_watch.start()
     # Preload the local Whisper model so the first utterance isn't slow.
     if resolve_provider_name() == "whisper_local":
         from .providers.whisper_local import load_model

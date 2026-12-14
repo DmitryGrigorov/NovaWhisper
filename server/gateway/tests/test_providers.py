@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import app.providers as providers
 from app.providers import create_session, resolve_provider_name
+import app.providers.whisper_local as whisper_local
 from app.providers.whisper_local import _create_model
 from app.providers.whisper_mlx import WhisperMlxSession, model_name
 
@@ -97,3 +98,27 @@ def test_unrelated_model_error_is_not_hidden():
         assert str(error) == "model files are corrupt"
     else:
         raise AssertionError("expected the model error to propagate")
+
+
+def test_model_follows_the_settings(monkeypatch):
+    """Each gateway start loads the model named by the settings, once."""
+    created = []
+
+    class FakeModel:
+        def __init__(self, name, device, compute_type):
+            created.append((name, device, compute_type))
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
+    monkeypatch.setattr(whisper_local, "_MODELS", {})
+    monkeypatch.setattr(whisper_local, "_configure_windows_cuda_dlls", lambda: None)
+    monkeypatch.setenv("WHISPR_WHISPER_DEVICE", "cpu")
+    monkeypatch.setenv("WHISPR_WHISPER_COMPUTE", "int8")
+
+    monkeypatch.setenv("WHISPR_WHISPER_MODEL", "small")
+    small = whisper_local.load_model()
+    assert whisper_local.load_model() is small
+
+    monkeypatch.setenv("WHISPR_WHISPER_MODEL", "distil-large-v3.5")
+    distil = whisper_local.load_model()
+    assert distil is not small
+    assert created == [("small", "cpu", "int8"), ("distil-large-v3.5", "cpu", "int8")]
