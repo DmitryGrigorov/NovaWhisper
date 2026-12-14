@@ -33,7 +33,7 @@ The app goes online only for these, and nothing else:
 | First start of a model | Hugging Face | One-time download of the Whisper model |
 | A minute after start, then every 6 hours | GitHub | Checks whether a newer release exists; downloads nothing |
 | Only if you turn it on | Deepgram | Cloud recognition — when the provider is **Deepgram**, or it is **Auto** and `DEEPGRAM_API_KEY` is set |
-| Only if you turn it on | Anthropic | **Full polish (LLM)** with `ANTHROPIC_API_KEY` set; the default polish is rule-based and local |
+| Only if you turn it on | Anthropic | **Full polish (AI)** with `ANTHROPIC_API_KEY` set; the default polish is rule-based and local |
 
 To be certain nothing leaves the machine, set the provider to **Local Whisper**
 and keep AI polish on **Remove fillers** or **Off**.

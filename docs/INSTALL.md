@@ -404,7 +404,7 @@ cd server\gateway
 | Symptom | Fix |
 |---|---|
 | Gateway does not auto-start | Read the `gateway:` lines in the Settings event log and `gateway.log` next to `config.json` (`%APPDATA%\whispr\` on Windows). Ensure `server\gateway\.venv` exists or the `whispr-gateway` sidecar sits next to the app. |
-| HUD cannot connect | Tray → **Restart Gateway**; verify port 8765 and the configured WebSocket URL, then check `gateway.log`. |
+| HUD cannot connect | Tray → **Restart Speech Server**; verify port 8765 and the configured WebSocket URL, then check `gateway.log`. |
 | The same canned sentence is inserted | The gateway is using `mock`; pick **Local Whisper** as the provider in Settings (or `WHISPR_STT_PROVIDER=whisper_local` for a manual gateway) and make sure `requirements-local.txt` is installed. |
 | First start takes minutes | The `large-v3` model (≈3 GB) is downloading; watch `gateway.log`. Pre-download it (step 3) or pick a smaller model in Settings. |
 | `cublas64_12.dll` or `cudnn64_9.dll` is missing | Re-run `pip install -r requirements-local.txt`, then restart the gateway. |
