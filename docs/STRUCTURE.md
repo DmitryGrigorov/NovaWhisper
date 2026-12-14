@@ -55,7 +55,8 @@ hotkey ──► dictation.rs                 /v1/stream (WebSocket)
 | `src-tauri/src/model_download.rs` | `DownloadWatch`: bytes of the model being downloaded (the `*.incomplete` file and finished files in the Hugging Face hub cache) and its full size (the `trees/<revision>.json` listing), polled while the gateway starts | Download progress |
 | `src-tauri/src/instance.rs` | One app, one gateway: starting the app again makes the running instance stop its gateway, start the new executable and quit (`tauri-plugin-single-instance` + `WHISPR_REPLACES_PID`) | Start/handover behaviour |
 | `src-tauri/src/ui_checks.rs` | Tests only: every `AppConfig` field has an input id in `index.html`; every `tr("…")` text in `index.html`/`hud.html` has a Russian translation | A new config field or UI text fails here first |
-| `src-tauri/src/lang.rs` | Tray menu labels and tray tooltips in English and Russian; `apply_tray_language` relabels the live menu when `AppConfig.ui_language` changes | Tray texts; adding a language |
+| `src-tauri/src/lang.rs` | Tray texts in English and Russian (`tray_text`) | Tray texts; adding a language |
+| `src-tauri/src/tray.rs` | Tray icon and menu: left click opens the window; start/stop dictation and copy-latest (labels show the hotkeys and follow the recording state), Model and Dictation Language submenus that save through `apply_config` and emit `config`, open, restart server, quit. `refresh` redraws labels and check marks from the saved config | Tray menu items and behaviour |
 | `src-tauri/tauri.conf.json` | App config: `frontendDist: "../ui"`, `withGlobalTauri: true`, bundle icons + `resources: ["gateway/**/*"]` (sidecar staging); per-OS targets in `tauri.windows.conf.json` (nsis) / `tauri.macos.conf.json` (dmg) | Windows/bundle/config changes |
 | `src-tauri/gateway/` | Staging dir for the PyInstaller gateway sidecar (built by `scripts/build-gateway.*`, gitignored except README.txt) | Packaging changes |
 | `src-tauri/capabilities/default.json` | IPC permissions for windows `main` + `hud` (`core:default`) | Adding a window (add its label here) or JS plugin APIs |
@@ -99,7 +100,7 @@ hotkey ──► dictation.rs                 /v1/stream (WebSocket)
    s16le, 16 kHz, mono, binary WS frames; control messages are JSON text
    frames tagged by `"type"`.
 2. **Desktop event contract**: Rust emits Tauri event `whispr://event` with
-   `kind` ∈ `status{recording} | ready | partial{text} | final{text,raw_text,duration_ms} | inserted{via} | copied{text} | error{message} | level{value} | gateway{state,message}`; while a model downloads, `gateway{state:"starting",downloaded_bytes,total_bytes|null}` arrives about once a second without a message.
+   `kind` ∈ `status{recording} | ready | partial{text} | final{text,raw_text,duration_ms} | inserted{via} | copied{text} | error{message} | level{value} | gateway{state,message}`; `config` (no fields) after the tray menu changed a setting, so the settings window re-reads it; while a model downloads, `gateway{state:"starting",downloaded_bytes,total_bytes|null}` arrives about once a second without a message.
    Consumers: `ui/hud.html`, `ui/index.html`. Change in `dictation.rs` or
    `gateway.rs` → update both pages (unknown kinds are ignored by the HUD).
 3. **Config field names**: `AppConfig` serde keys == element ids in

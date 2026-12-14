@@ -118,6 +118,8 @@ cursor was in the wrong place.
 | **Speech engine** | Server controls, provider, model, device |
 | **System** | Version and update check |
 
+**Ctrl+1…6** open the sections and **Ctrl+S** saves. The tray icon opens the window on a left click; its right-click menu starts and stops dictation, copies the latest transcript and switches the model and the dictation language.
+
 The **RU / EN** switch at the bottom of the sidebar changes the language of the window, the HUD and the tray menu at once.
 
 Changes apply after **Save Changes**. Changing the model or device restarts

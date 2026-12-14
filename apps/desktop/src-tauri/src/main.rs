@@ -6,11 +6,10 @@ mod instance;
 mod lang;
 mod local_setup;
 mod model_download;
+mod tray;
 #[cfg(test)]
 mod ui_checks;
 
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
@@ -29,6 +28,13 @@ fn list_microphones() -> Result<Vec<String>, String> {
 
 #[tauri::command]
 fn save_config(app: AppHandle, config: AppConfig) -> Result<(), String> {
+    apply_config(&app, config)
+}
+
+/// Save the config and make the running app follow it: hotkeys, HUD, tray
+/// menu and, when an engine setting changed, a gateway restart. Used by the
+/// settings window and by the tray menu.
+pub(crate) fn apply_config(app: &AppHandle, config: AppConfig) -> Result<(), String> {
     let previous = AppConfig::load();
     config.save().map_err(|e| e.to_string())?;
     if previous.hotkey != config.hotkey || previous.copy_latest_hotkey != config.copy_latest_hotkey
@@ -36,17 +42,15 @@ fn save_config(app: AppHandle, config: AppConfig) -> Result<(), String> {
         app.global_shortcut()
             .unregister_all()
             .map_err(|e| e.to_string())?;
-        register_hotkeys(&app, &config)?;
+        register_hotkeys(app, &config)?;
     }
     if previous.show_hud && !config.show_hud {
-        dictation::hide_hud(&app);
+        dictation::hide_hud(app);
     }
     let gateway_changed = gateway::settings_changed(&previous, &config);
-    if previous.ui_language != config.ui_language {
-        lang::apply_tray_language(&app, &config.ui_language);
-    }
+    tray::refresh(app);
     if gateway_changed {
-        gateway::restart(&app);
+        gateway::restart(app);
     }
     Ok(())
 }
@@ -147,7 +151,7 @@ fn is_copy_latest_shortcut(shortcut: &Shortcut, config: &AppConfig) -> bool {
 }
 
 /// Bring the settings window to the front (tray menu, second app start).
-fn show_settings(app: &AppHandle) {
+pub(crate) fn show_settings(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize();
         let _ = win.show();
@@ -244,62 +248,7 @@ fn main() {
                 .visible(false)
                 .build()?;
 
-            let cfg = AppConfig::load();
-            let text = lang::tray_text(&cfg.ui_language);
-            let toggle_item = MenuItem::with_id(app, "toggle", text.toggle, true, None::<&str>)?;
-            let settings_item =
-                MenuItem::with_id(app, "settings", text.settings, true, None::<&str>)?;
-            let copy_latest_item =
-                MenuItem::with_id(app, "copy-latest", text.copy_latest, true, None::<&str>)?;
-            let gateway_item = MenuItem::with_id(
-                app,
-                "restart-gateway",
-                text.restart_gateway,
-                true,
-                None::<&str>,
-            )?;
-            let quit_item = MenuItem::with_id(app, "quit", text.quit, true, None::<&str>)?;
-            let menu = Menu::with_items(
-                app,
-                &[
-                    &settings_item,
-                    &toggle_item,
-                    &copy_latest_item,
-                    &gateway_item,
-                    &quit_item,
-                ],
-            )?;
-
-            TrayIconBuilder::with_id("whispr-tray")
-                .icon(app.default_window_icon().unwrap().clone())
-                .menu(&menu)
-                .tooltip(text.tooltip_idle)
-                .on_menu_event(|app, event| match event.id().as_ref() {
-                    "toggle" => {
-                        let app = app.clone();
-                        std::thread::spawn(move || {
-                            let _ = dictation::toggle(&app);
-                        });
-                    }
-                    "copy-latest" => {
-                        let app = app.clone();
-                        std::thread::spawn(move || dictation::copy_latest(&app));
-                    }
-                    "settings" => show_settings(app),
-                    "restart-gateway" => gateway::restart(app),
-                    "quit" => app.exit(0),
-                    _ => {}
-                })
-                .build(app)?;
-
-            // Keep the items so their labels can follow a language change.
-            app.manage(lang::TrayMenu {
-                toggle: toggle_item,
-                settings: settings_item,
-                copy_latest: copy_latest_item,
-                restart_gateway: gateway_item,
-                quit: quit_item,
-            });
+            tray::build(app)?;
 
             let cfg = AppConfig::load();
             if let Err(e) = register_hotkeys(handle, &cfg) {

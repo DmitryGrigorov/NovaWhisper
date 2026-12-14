@@ -146,7 +146,13 @@
   .gateway-progress-copy span { display: block; color: #a9a9c0; font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
 
   /* Voice clipboard */
-  #clipboardList { display: grid; gap: 8px; margin: 6px 0 8px; max-height: 260px; overflow-y: auto; }
+  /* The list takes the height the window has left, so a tall window shows
+     more transcripts instead of empty space under a short list. */
+  #clipboardList {
+    display: grid; gap: 8px; margin: 6px 0 8px; overflow-y: auto;
+    max-height: max(260px, calc(100vh - 480px));
+  }
+  #clipSearch { width: 100%; margin: 6px 0 2px; }
   #clipboardLoader {
     display: none; align-items: center; gap: 10px; margin: 6px 0; padding: 10px 12px;
     border: 1px solid #45455f; border-radius: 12px; background: #202033; color: #dcdcff; font-size: 12.5px;
@@ -171,7 +177,25 @@
   }
   .clip-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .clip-meta { margin-top: 4px; color: var(--dim); font-size: 11px; }
+  .clip-actions { display: flex; align-items: center; gap: 6px; }
   .clip-copy { min-width: 58px; }
+  .clip-delete { min-width: 0; padding: 6px 9px; line-height: 1; }
+
+  /* Home: what dictation will use right now; each chip opens its setting. */
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 8px 34px; }
+  .chip {
+    padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px;
+    background: transparent; color: var(--muted); font-size: 12px; font-weight: 500;
+  }
+  .chip:hover { color: var(--text); border-color: var(--accent); filter: none; }
+  .chip b { color: var(--text); font-weight: 600; }
+
+  /* The event log is for diagnosing, so it starts folded. */
+  details.card > summary { list-style: none; cursor: pointer; }
+  details.card > summary::-webkit-details-marker { display: none; }
+  details.card > summary .chevron { margin-left: auto; color: var(--dim); transition: transform .15s ease; }
+  details.card[open] > summary .chevron { transform: rotate(90deg); }
+  details.card:not([open]) { padding-bottom: 6px; }
   .clipboard-empty { padding: 18px 10px 12px; color: var(--dim); text-align: center; font-size: 12.5px; }
   #log {
     margin: 4px 0 8px; min-height: 60px; max-height: 190px; overflow-y: auto; padding: 10px;
@@ -217,6 +241,8 @@
     border-top: 1px solid var(--line-soft); background: #17171b;
   }
   #status { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .footer { min-height: 55px; }
+  #save.dirty { box-shadow: 0 0 0 3px #a5a8ff40; }
   #toast {
     position: fixed; left: 50%; bottom: 72px; z-index: 20; width: max-content;
     max-width: min(420px, calc(100vw - 36px)); text-align: center;
@@ -278,6 +304,7 @@
     <button type="button" class="nav-item" data-page="system">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>
       <span>System</span>
+      <span id="navSystemDot" class="nav-dot" hidden></span>
     </button>
 
     <div class="nav-foot">
@@ -316,10 +343,11 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/></svg>
             <div class="grow">
               <h2>Dictation</h2>
-              <p>Voice to text, anywhere. Press the global hotkey in any app to dictate.</p>
+              <p id="dictationHint" data-dyn>Voice to text, anywhere. Press the global hotkey in any app to dictate.</p>
             </div>
             <div class="card-actions"><button id="toggle" data-dyn>Start Dictation</button></div>
           </div>
+          <div class="chips" id="homeChips" data-dyn></div>
         </div>
 
         <div class="card" aria-labelledby="clipboardTitle">
@@ -342,19 +370,21 @@
             </div>
             <div class="loader-pulse" aria-hidden="true"><i></i><i></i><i></i></div>
           </div>
+          <input id="clipSearch" type="search" placeholder="Search transcripts" aria-label="Search transcripts" hidden />
           <div id="clipboardList" data-dyn aria-live="polite"></div>
         </div>
 
-        <div class="card">
-          <div class="card-head">
+        <details class="card" id="logCard">
+          <summary class="card-head">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
             <div class="grow">
               <h2>Event log</h2>
               <p>What the app and the speech server are doing right now.</p>
             </div>
-          </div>
+            <svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </summary>
           <div id="log" data-dyn></div>
-        </div>
+        </details>
       </section>
 
       <!-- Local models guide -->
@@ -755,6 +785,11 @@
     "Turning your recording into text.": "Превращаю запись в текст.",
     "Event log": "Журнал событий",
     "What the app and the speech server are doing right now.": "Что сейчас делают программа и сервер распознавания.",
+    "Press {hotkey} in any app to start and stop dictation.": "Нажмите {hotkey} в любой программе, чтобы начать и остановить диктовку.",
+    "Hotkey": "Клавиша", "Model": "Модель",
+    "Search transcripts": "Поиск по расшифровкам", "Nothing found.": "Ничего не найдено.",
+    "Delete": "Удалить", "Transcript deleted.": "Расшифровка удалена.",
+    "Unsaved changes.": "Есть несохранённые изменения.",
     // Gateway notice
     "Speech model ready": "Модель готова",
     "Using a speech server that is already running": "Используется уже запущенный сервер распознавания",
@@ -940,6 +975,52 @@
     toastTimer = setTimeout(() => { toast.className = ""; }, 6000);
   }
 
+  // "ctrl+shift+space" -> "Ctrl+Shift+Space"
+  function prettyHotkey(hotkey) {
+    return (hotkey || "").split("+").map((key) => key.trim()).filter(Boolean)
+      .map((key) => key.charAt(0).toUpperCase() + key.slice(1)).join("+");
+  }
+
+  // Home: the hotkey to press and what dictation uses now. A chip opens the
+  // page where that setting lives.
+  function updateHomeSummary() {
+    if (!config) return;
+    const hotkey = prettyHotkey(config.hotkey);
+    $("dictationHint").textContent = hotkey
+      ? tr("Press {hotkey} in any app to start and stop dictation.", { hotkey })
+      : tr("Voice to text, anywhere. Press the global hotkey in any app to dictate.");
+    const selected = (id) => $(id).selectedOptions[0]?.textContent.trim() || $(id).value;
+    const chips = [
+      ["dictation", "Hotkey", hotkey],
+      ["engine", "Model", config.whisper_model || "large-v3"],
+      ["text", "Language", selected("language")],
+    ];
+    $("homeChips").replaceChildren(...chips.filter(([, , value]) => value).map(([page, label, value]) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "chip";
+      chip.dataset.goto = page;
+      const strong = document.createElement("b");
+      strong.textContent = value;
+      chip.append(`${tr(label)}: `, strong);
+      return chip;
+    }));
+  }
+
+  // Settings changed in the form but not saved yet. "Save Changes" is shown
+  // on the settings pages and wherever there is something to save.
+  let dirty = false;
+  const SETTINGS_PAGES = ["dictation", "text", "engine"];
+  function updateSaveButton() {
+    $("save").hidden = !dirty && !SETTINGS_PAGES.includes(currentPage);
+    $("save").classList.toggle("dirty", dirty);
+  }
+  function setDirty(value) {
+    dirty = value;
+    updateSaveButton();
+    if (dirty) status(tr("Unsaved changes."));
+  }
+
   let appStateNow = { state: "", label: "Not connected" };
   function setAppState(state, label) {
     appStateNow = { state, label };
@@ -980,6 +1061,7 @@
 
   // Last gateway notice, kept so it can be redrawn in another language.
   let gatewayNow = null;
+  let readyNoticeTimer = 0;
   function renderGatewayProgress() {
     const panel = $("gatewayProgress");
     if (!gatewayNow) {
@@ -1023,6 +1105,13 @@
     const total = keep ? gatewayNow.total : null;
     gatewayNow = state ? { state, message, model, downloaded, total } : null;
     renderGatewayProgress();
+    // "Ready" stays in the state pill; the notice makes room for the page.
+    clearTimeout(readyNoticeTimer);
+    if (state === "ready") {
+      readyNoticeTimer = setTimeout(() => {
+        if (gatewayNow?.state === "ready") setGatewayProgress(null);
+      }, 6000);
+    }
     if (state === "ready") notify(tr("Speech model is ready. You can start dictating."), "ok");
     else if (state === "external") notify(tr("Using a speech server that is already running"), "ok");
     else if (state === "error") notify(tr("Speech model failed to start. Check the gateway message."), "err");
@@ -1083,14 +1172,22 @@
     list.replaceChildren();
     $("copyLatest").disabled = transcriptHistory.length === 0;
     $("clearClipboard").disabled = transcriptHistory.length === 0;
-    if (!transcriptHistory.length) {
+    // Searching is worth a field only once there is something to search.
+    const search = $("clipSearch");
+    search.hidden = transcriptHistory.length < 4;
+    if (search.hidden) search.value = "";
+    const query = search.value.trim().toLowerCase();
+    const shown = query
+      ? transcriptHistory.filter((item) => item.text.toLowerCase().includes(query))
+      : transcriptHistory;
+    if (!shown.length) {
       const empty = document.createElement("div");
       empty.className = "clipboard-empty";
-      empty.textContent = tr("Your completed dictations will appear here.");
+      empty.textContent = tr(query ? "Nothing found." : "Your completed dictations will appear here.");
       list.append(empty);
       return;
     }
-    for (const item of transcriptHistory) {
+    for (const item of shown) {
       const row = document.createElement("article");
       row.className = "clip-item";
       const content = document.createElement("div");
@@ -1104,8 +1201,17 @@
       copy.className = "compact secondary clip-copy";
       copy.textContent = tr("Copy");
       copy.dataset.clipId = item.id;
+      const remove = document.createElement("button");
+      remove.className = "compact ghost clip-delete";
+      remove.textContent = "✕";
+      remove.title = tr("Delete");
+      remove.setAttribute("aria-label", tr("Delete"));
+      remove.dataset.clipDelete = item.id;
+      const actions = document.createElement("div");
+      actions.className = "clip-actions";
+      actions.append(copy, remove);
       content.append(text, meta);
-      row.append(content, copy);
+      row.append(content, actions);
       list.append(row);
     }
   }
@@ -1191,6 +1297,7 @@
         field.value = "";
         recordingHotkey = false;
         field.blur();
+        setDirty(true);
         status(tr("Shortcut cleared. Save settings to apply it."), "ok");
         return;
       }
@@ -1199,6 +1306,7 @@
       field.value = shortcut;
       recordingHotkey = false;
       field.blur();
+      setDirty(true);
       status(tr("Shortcut captured: {shortcut}. Save settings to apply it.", { shortcut }), "ok");
     });
   }
@@ -1290,6 +1398,8 @@
           };
         }).filter(Boolean);
       await invoke("save_config", { config });
+      setDirty(false);
+      updateHomeSummary();
       status(tr("Settings saved."), "ok");
     } catch (e) {
       status(tr("Save failed: {error}", { error: e }), "err");
@@ -1361,7 +1471,16 @@
     }
   });
 
+  $("clipSearch").addEventListener("input", renderTranscriptHistory);
   $("clipboardList").addEventListener("click", (event) => {
+    const remove = event.target.closest("[data-clip-delete]");
+    if (remove) {
+      transcriptHistory = transcriptHistory.filter((entry) => entry.id !== remove.dataset.clipDelete);
+      saveTranscriptHistory();
+      renderTranscriptHistory();
+      status(tr("Transcript deleted."));
+      return;
+    }
     const button = event.target.closest("[data-clip-id]");
     if (!button) return;
     const item = transcriptHistory.find((entry) => entry.id === button.dataset.clipId);
@@ -1428,6 +1547,15 @@
           setGatewayProgress(null);
           setAppState("", "Not connected");
         }
+        break;
+      case "config":
+        // The model or the dictation language was picked in the tray menu.
+        invoke("get_config").then((fresh) => {
+          config = fresh;
+          $("language").value = config.language || "auto";
+          $("whisper_model").value = config.whisper_model || "large-v3";
+          updateHomeSummary();
+        });
         break;
       case "error":
         setClipboardLoading(null);
@@ -1637,6 +1765,7 @@
     updateProviderControls();
     updateBackendControls();
     showPage("engine");
+    setDirty(true);
     status(GUIDE_TEXT[uiLang].applied, "ok");
   });
 
@@ -1669,6 +1798,7 @@
       latestVersion = tag;
       setUpdateState("Version {version} is available.", { version: tag });
       $("updateBanner").classList.add("visible");
+      $("navSystemDot").hidden = false;
       renderGuide();
     } catch (_) {
       // Offline or rate-limited: the next interval tries again.
@@ -1681,6 +1811,7 @@
   setInterval(checkForUpdate, 6 * 60 * 60 * 1000);
 
   // ---- Pages ------------------------------------------------------------
+  const PAGE_KEY = "whispr-page";
   const PAGE_TITLES = {
     home: "Home", dictation: "Dictation", text: "Text", engine: "Speech engine", system: "System",
   };
@@ -1695,8 +1826,44 @@
     }
     $("pageTitle").textContent = name === "local" ? GUIDE_TEXT[uiLang].title : tr(PAGE_TITLES[name]);
     if (!keepScroll) $("content").scrollTop = 0;
+    localStorage.setItem(PAGE_KEY, name);
+    updateSaveButton();
   }
-  for (const item of document.querySelectorAll(".nav-item")) {
+  const NAV_ITEMS = [...document.querySelectorAll(".nav-item")];
+  NAV_ITEMS.forEach((item, index) => { item.title = `Ctrl+${index + 1}`; });
+  // Ctrl+1…6 open the sections in sidebar order, Ctrl+S saves.
+  document.addEventListener("keydown", (event) => {
+    if (!event.ctrlKey || event.altKey || event.shiftKey || recordingHotkey) return;
+    const item = NAV_ITEMS[Number(event.key) - 1];
+    if (item) {
+      event.preventDefault();
+      showPage(item.dataset.page);
+    } else if (event.key.toLowerCase() === "s" || event.code === "KeyS") {
+      event.preventDefault();
+      if (!$("save").hidden) $("save").click();
+    }
+  });
+  $("homeChips").addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-goto]");
+    if (chip) showPage(chip.dataset.goto);
+  });
+  // Typing or choosing in a settings page leaves something to save.
+  $("content").addEventListener("input", (event) => {
+    const page = event.target.closest("section.page")?.dataset.page;
+    if (SETTINGS_PAGES.includes(page)) setDirty(true);
+  });
+  $("content").addEventListener("change", (event) => {
+    const page = event.target.closest("section.page")?.dataset.page;
+    if (SETTINGS_PAGES.includes(page)) setDirty(true);
+  });
+  const LOG_KEY = "whispr-log-open";
+  $("logCard").open = localStorage.getItem(LOG_KEY) === "1";
+  $("logCard").addEventListener("toggle", () => {
+    localStorage.setItem(LOG_KEY, $("logCard").open ? "1" : "0");
+    if ($("logCard").open) $("log").scrollTop = $("log").scrollHeight;
+  });
+
+  for (const item of NAV_ITEMS) {
     item.addEventListener("click", () => showPage(item.dataset.page));
   }
 
@@ -1718,7 +1885,8 @@
     renderUpdateState();
     renderGuide();
     showPage(currentPage, true);
-    status("");
+    updateHomeSummary();
+    status(dirty ? tr("Unsaved changes.") : "");
   }
   // The choice is saved at once, without waiting for "Save Changes": the
   // tray menu and the HUD read it from the config.
@@ -1742,6 +1910,11 @@
   load()
     // First run: no language saved yet, so keep the one guessed from the system.
     .then(() => setLanguage(config.ui_language || uiLang))
+    .then(() => {
+      // Open where the user left off, unless something already moved them.
+      const last = localStorage.getItem(PAGE_KEY);
+      if (currentPage === "home" && NAV_ITEMS.some((item) => item.dataset.page === last)) showPage(last);
+    })
     .catch((e) => status(tr("Failed to load config: {error}", { error: e }), "err"))
     .finally(refreshGuide);
 </script>
