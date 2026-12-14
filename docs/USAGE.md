@@ -19,7 +19,7 @@ Build and packaging details are in [INSTALL.md](INSTALL.md).
   address, a link.
 - **Remember recent dictations.** The Voice clipboard keeps the last 20
   transcripts; any of them can be copied again.
-- **Show a recording overlay (HUD)** with the live text, a Stop button and a
+- **Show a recording overlay** with the live text, a Stop button and a
   Copy button. Optional and draggable.
 - **Live in the tray.** The tray icon shows the state — a red dot while
   recording, an amber one while the text is being recognized — and its menu
@@ -102,7 +102,7 @@ Changes**, then **Start server**. Recommended values:
 4. Press **Ctrl+Shift+Space** again. The text is recognized and inserted.
 
 Other ways to do the same: the **Start Dictation** button on the Home page,
-*Start/Stop Dictation* in the tray menu, or the Stop button on the HUD.
+*Start/Stop Dictation* in the tray menu, or the Stop button on the recording overlay.
 
 **Ctrl+Alt+C** copies the latest transcript to the clipboard — useful when the
 cursor was in the wrong place.
@@ -113,14 +113,14 @@ cursor was in the wrong place.
 |---|---|
 | **Home** | Start button, Voice clipboard, event log |
 | **Local models** | The setup guide with checks for Python, the graphics card and the engine |
-| **Dictation** | Both hotkeys, the microphone, the HUD |
+| **Dictation** | Both hotkeys, the microphone, the recording overlay |
 | **Text** | Language, cleanup mode, insertion method, dictionary, snippets |
 | **Speech engine** | Server controls, provider, model, device |
 | **System** | Version and update check |
 
 **Ctrl+1…6** open the sections and **Ctrl+S** saves. The tray icon opens the window on a left click; its right-click menu starts and stops dictation, copies the latest transcript and switches the model and the dictation language.
 
-The **RU / EN** switch at the bottom of the sidebar changes the language of the window, the HUD and the tray menu at once.
+The **RU / EN** switch at the bottom of the sidebar changes the language of the window, the recording overlay and the tray menu at once.
 
 Changes apply after **Save Changes**. Changing the model or device restarts
 the speech server.
@@ -130,7 +130,7 @@ the speech server.
 - **Language.** Auto-detect works; choosing the language you actually speak is
   more reliable for short phrases.
 - **AI polish.** *Off* gives the raw transcript. *Remove fillers* (default)
-  cleans it up by rules on your computer. *Full polish (LLM)* rewrites the text
+  cleans it up by rules on your computer. *Full polish (AI)* rewrites the text
   with a cloud model and needs `ANTHROPIC_API_KEY`; without the key it falls
   back to the rules.
 - **Insertion.** *Auto* is right for almost every program. *Clipboard paste*

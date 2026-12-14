@@ -58,10 +58,13 @@
     background: var(--panel); color: var(--muted); font-size: 12px; font-weight: 650;
   }
   .app-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #77778f; }
-  .app-state.ready { color: #86efac; border-color: #285d3b; background: #172a21; }
-  .app-state.ready::before { background: #4ade80; box-shadow: 0 0 0 3px #4ade8022; }
+  /* Ready is the normal state: plain text. Colour marks what needs a look. */
+  .app-state.ready { color: var(--muted); }
+  .app-state.ready::before { background: #4ade80; }
   .app-state.recording { color: #fda4af; border-color: #713838; background: #301d24; }
-  .app-state.recording::before { background: #fb7185; box-shadow: 0 0 0 3px #fb718522; }
+  .app-state.recording::before { background: #fb7185; }
+  .app-state.error { color: #fda4af; border-color: #713838; background: #301d24; }
+  .app-state.error::before { background: #f87171; }
 
   /* Cards and setting rows */
   .card { margin: 0 0 18px; padding: 16px 18px 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
@@ -138,9 +141,8 @@
     border: 1px solid #45455f; border-radius: 14px; background: #202033;
   }
   #gatewayProgress.visible { display: flex; }
-  #gatewayProgress.ready { border-color: #285d3b; background: #172a21; }
   #gatewayProgress.error { border-color: #713838; background: #301d24; }
-  #gatewayProgress.ready .loader-spinner, #gatewayProgress.error .loader-spinner { display: none; }
+  #gatewayProgress.error .loader-spinner { display: none; }
   .gateway-progress-copy { min-width: 0; }
   .gateway-progress-copy strong { display: block; font-size: 13px; }
   .gateway-progress-copy span { display: block; color: #a9a9c0; font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
@@ -149,7 +151,7 @@
   /* The list takes the height the window has left, so a tall window shows
      more transcripts instead of empty space under a short list. */
   #clipboardList {
-    display: grid; gap: 8px; margin: 6px 0 8px; overflow-y: auto;
+    margin: 6px 0 4px; overflow-y: auto;
     max-height: max(260px, calc(100vh - 480px));
   }
   #clipSearch { width: 100%; margin: 6px 0 2px; }
@@ -173,13 +175,15 @@
   @keyframes wave { 50% { height: 14px; background: var(--accent); } }
   .clip-item {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center;
-    padding: 11px 12px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--bg);
+    padding: 11px 4px; border-top: 1px solid var(--line-soft);
   }
+  .clip-item:first-child { border-top: 0; }
   .clip-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .clip-meta { margin-top: 4px; color: var(--dim); font-size: 11px; }
   .clip-actions { display: flex; align-items: center; gap: 6px; }
   .clip-copy { min-width: 58px; }
-  .clip-delete { min-width: 0; padding: 6px 9px; line-height: 1; }
+  .clip-delete { min-width: 0; padding: 5px 7px; line-height: 0; }
+  .clip-delete svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
   /* Home: what dictation will use right now; each chip opens its setting. */
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 8px 34px; }
@@ -355,7 +359,6 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1M9 11h6M9 15h4"/></svg>
             <div class="grow">
               <h2 id="clipboardTitle">Voice clipboard</h2>
-              <p>Your recent transcripts stay on this device.</p>
             </div>
             <div class="card-actions">
               <button id="copyLatest" class="compact secondary" disabled>Copy latest</button>
@@ -379,7 +382,6 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
             <div class="grow">
               <h2>Event log</h2>
-              <p>What the app and the speech server are doing right now.</p>
             </div>
             <svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
           </summary>
@@ -485,25 +487,25 @@
           <div class="card-head">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="4"/><path d="M8 12h.01M12 12h4"/></svg>
             <div class="grow">
-              <h2>Recording overlay (HUD)</h2>
+              <h2>Recording overlay</h2>
               <p>A small window with the live transcript while you speak.</p>
             </div>
           </div>
           <div class="item">
             <div class="item-label">
-              <label for="show_hud">Show the HUD while dictating</label>
+              <label for="show_hud">Show the overlay while dictating</label>
               <div class="hint">Off by default. Dictation works the same without the overlay.</div>
             </div>
             <input type="checkbox" class="switch" id="show_hud" />
           </div>
           <div class="item">
             <div class="item-label">
-              <label for="autohide_hud">Hide the HUD after each dictation</label>
+              <label for="autohide_hud">Hide the overlay after each dictation</label>
               <div class="hint">Turn this off to keep the finished transcript on screen until you hide it.</div>
             </div>
             <input type="checkbox" class="switch" id="autohide_hud" />
           </div>
-          <div class="inline-actions"><button id="hideHud" class="compact secondary">Hide HUD now</button></div>
+          <div class="inline-actions"><button id="hideHud" class="compact secondary">Hide the overlay now</button></div>
         </div>
       </section>
 
@@ -514,7 +516,6 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>
             <div class="grow">
               <h2>Recognition</h2>
-              <p>The language you speak and how the transcript is cleaned up.</p>
             </div>
           </div>
           <div class="item">
@@ -542,7 +543,7 @@
               <select id="polish_mode">
                 <option value="none">Off (raw transcript)</option>
                 <option value="fillers">Remove fillers (fast)</option>
-                <option value="full">Full polish (LLM)</option>
+                <option value="full">Full polish (AI)</option>
               </select>
             </div>
           </div>
@@ -553,14 +554,13 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M12 6v13M9 19h6"/></svg>
             <div class="grow">
               <h2>Insertion</h2>
-              <p>How the text reaches the focused application.</p>
             </div>
           </div>
           <div class="item">
             <div class="item-label"><label for="insert_method">Method</label></div>
             <div class="control">
               <select id="insert_method">
-                <option value="auto">Auto (a11y → paste → type)</option>
+                <option value="auto">Auto</option>
                 <option value="paste">Clipboard paste</option>
                 <option value="type">Type keystrokes</option>
               </select>
@@ -580,13 +580,12 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h10a2 2 0 0 1 2 2v14H8a2 2 0 0 1-2-2zM6 18a2 2 0 0 1 2-2h10M10 8h4"/></svg>
             <div class="grow">
               <h2>Personalization</h2>
-              <p>Teach Whispr preferred spelling and reusable spoken shortcuts.</p>
             </div>
           </div>
           <div class="item stack">
             <div class="item-label">
               <label for="dictionary">Personal dictionary</label>
-              <div class="hint">One term per line; used for recognition boosting and exact casing.</div>
+              <div class="hint">One word or name per line, spelled the way it should appear in the text.</div>
             </div>
             <div class="control"><textarea id="dictionary" placeholder="Whispr&#10;Grigorov&#10;PostgreSQL"></textarea></div>
           </div>
@@ -607,7 +606,6 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/></svg>
             <div class="grow">
               <h2>Speech server</h2>
-              <p>The local gateway that turns audio into text.</p>
             </div>
           </div>
           <div class="item">
@@ -629,7 +627,6 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg>
             <div class="grow">
               <h2>Recognition model</h2>
-              <p>Run speech recognition privately on this computer or use a cloud provider.</p>
             </div>
           </div>
           <div class="item">
@@ -700,14 +697,14 @@
               </select>
             </div>
           </div>
-          <div class="hint sub-note" id="backendHint" data-dyn>Saving these restarts the managed gateway. The first start of a new model downloads it.</div>
+          <div class="hint sub-note" id="backendHint" data-dyn>Saving restarts the speech server. A new model is downloaded on its first start.</div>
 
           <details class="advanced">
             <summary>Advanced connection settings</summary>
             <div class="item">
               <div class="item-label">
-                <label for="gateway_url">Gateway URL</label>
-                <div class="hint">Change this only when connecting to a gateway at a custom address.</div>
+                <label for="gateway_url">Server address</label>
+                <div class="hint">Change only if the speech server runs at another address.</div>
               </div>
               <div class="control"><input id="gateway_url" placeholder="ws://127.0.0.1:8765/v1/stream" spellcheck="false" /></div>
             </div>
@@ -776,7 +773,6 @@
       "Голос в текст в любой программе. Нажмите горячую клавишу и диктуйте.",
     "Start Dictation": "Начать диктовку", "Stop Dictation": "Остановить диктовку",
     "Voice clipboard": "Голосовой буфер",
-    "Your recent transcripts stay on this device.": "Последние расшифровки хранятся на этом компьютере.",
     "Copy latest": "Скопировать последнюю", "Clear": "Очистить", "Copy": "Копировать", "Copied ✓": "Скопировано ✓",
     "Your completed dictations will appear here.": "Здесь появятся ваши диктовки.",
     " · {seconds}s recording": " · запись {seconds} с",
@@ -784,18 +780,15 @@
     "Speak naturally — live transcription is running.": "Говорите как обычно — текст распознаётся на ходу.",
     "Turning your recording into text.": "Превращаю запись в текст.",
     "Event log": "Журнал событий",
-    "What the app and the speech server are doing right now.": "Что сейчас делают программа и сервер распознавания.",
     "Press {hotkey} in any app to start and stop dictation.": "Нажмите {hotkey} в любой программе, чтобы начать и остановить диктовку.",
     "Hotkey": "Клавиша", "Model": "Модель",
     "Search transcripts": "Поиск по расшифровкам", "Nothing found.": "Ничего не найдено.",
     "Delete": "Удалить", "Transcript deleted.": "Расшифровка удалена.",
     "Unsaved changes.": "Есть несохранённые изменения.",
     // Gateway notice
-    "Speech model ready": "Модель готова",
     "Using a speech server that is already running": "Используется уже запущенный сервер распознавания",
     "This app did not start it, so the model and device chosen here do not apply to it.":
       "Его запустила не эта программа, поэтому выбранные здесь модель и устройство к нему не применяются.",
-    "You can start dictating now.": "Можно диктовать.",
     "Could not start speech model": "Не удалось запустить модель",
     "Downloading or loading {model}...": "Загружается модель {model}…",
     "Downloading {model}: {size}": "Скачивается модель {model}: {size}",
@@ -803,8 +796,6 @@
     "{n} KB": "{n} КБ", "{n} MB": "{n} МБ", "{n} GB": "{n} ГБ",
     "Please keep Whispr running. The first download can take several minutes.":
       "Не закрывайте Whispr. Первая загрузка может занять несколько минут.",
-    "Speech model is ready. You can start dictating.": "Модель готова. Можно диктовать.",
-    "Speech model failed to start. Check the gateway message.": "Модель не запустилась. Посмотрите сообщение сервера.",
     // Dictation page
     "Hotkeys": "Горячие клавиши",
     "They work in any program. Click a field, then press a key combination.":
@@ -818,17 +809,16 @@
     "Used the next time dictation starts.": "Применится при следующем запуске диктовки.",
     "System default": "Системный по умолчанию",
     "{name} (unavailable)": "{name} (недоступен)",
-    "Recording overlay (HUD)": "Окошко записи (HUD)",
+    "Recording overlay": "Окно записи",
     "A small window with the live transcript while you speak.": "Небольшое окно с текстом, пока вы говорите.",
-    "Show the HUD while dictating": "Показывать HUD во время диктовки",
+    "Show the overlay while dictating": "Показывать окно записи во время диктовки",
     "Off by default. Dictation works the same without the overlay.": "По умолчанию выключено. Диктовка работает и без окошка.",
-    "Hide the HUD after each dictation": "Скрывать HUD после каждой диктовки",
+    "Hide the overlay after each dictation": "Скрывать окно записи после диктовки",
     "Turn this off to keep the finished transcript on screen until you hide it.":
       "Выключите, чтобы готовый текст оставался на экране, пока вы его не скроете.",
-    "Hide HUD now": "Скрыть HUD сейчас",
+    "Hide the overlay now": "Скрыть окно записи",
     // Text page
     "Recognition": "Распознавание",
-    "The language you speak and how the transcript is cleaned up.": "Язык речи и чистка расшифровки.",
     "Language": "Язык", "Auto-detect": "Определять автоматически",
     "English": "Английский", "Russian (Русский)": "Русский", "Spanish": "Испанский", "German": "Немецкий",
     "French": "Французский", "Bulgarian": "Болгарский", "Japanese": "Японский", "Chinese": "Китайский",
@@ -837,34 +827,28 @@
     "Removes filler words or rewrites the transcript.": "Убирает слова-паразиты или переписывает текст.",
     "Off (raw transcript)": "Выключена (текст как есть)",
     "Remove fillers (fast)": "Убирать слова-паразиты (быстро)",
-    "Full polish (LLM)": "Полная обработка (LLM)",
+    "Full polish (AI)": "Полная обработка (ИИ)",
     "Insertion": "Вставка",
-    "How the text reaches the focused application.": "Как текст попадает в активную программу.",
     "Method": "Способ",
-    "Auto (a11y → paste → type)": "Авто (доступность → вставка → набор)",
     "Clipboard paste": "Вставка через буфер обмена", "Type keystrokes": "Набор по клавишам",
     "Try it": "Проверка",
     "Press the button, then click into any text field within 3 seconds.":
       "Нажмите кнопку и за 3 секунды щёлкните в любое текстовое поле.",
     "Test insertion": "Проверить вставку",
     "Personalization": "Персонализация",
-    "Teach Whispr preferred spelling and reusable spoken shortcuts.": "Научите Whispr вашему написанию слов и коротким голосовым командам.",
     "Personal dictionary": "Личный словарь",
-    "One term per line; used for recognition boosting and exact casing.": "По одному слову в строке — в том написании, которое нужно в тексте.",
+    "One word or name per line, spelled the way it should appear in the text.": "По одному слову или имени в строке — так, как оно должно быть написано в тексте.",
     "Snippets": "Сниппеты",
     "One per line: spoken trigger :: expansion (use \\n for line breaks).":
       "По одному в строке: фраза :: текст (\\n — перенос строки).",
     // Speech engine page
     "Speech server": "Сервер распознавания",
-    "The local gateway that turns audio into text.": "Локальный сервер, который превращает звук в текст.",
     "Start and stop the server with the app": "Запускать и останавливать сервер вместе с программой",
     "A server that is already running is used as-is and never stopped.":
       "Уже запущенный сервер используется как есть и не останавливается.",
     "Server controls": "Управление сервером",
     "Start server": "Запустить сервер", "Restart server": "Перезапустить сервер", "Stop server": "Остановить сервер",
     "Recognition model": "Модель распознавания",
-    "Run speech recognition privately on this computer or use a cloud provider.":
-      "Распознавание на этом компьютере или через облачного провайдера.",
     "Provider": "Провайдер",
     "Auto (best available)": "Авто (лучший из доступных)",
     "Local Whisper (GPU/CPU)": "Local Whisper (видеокарта / процессор)",
@@ -885,13 +869,11 @@
     "Compute type": "Тип вычислений", "Default": "По умолчанию",
     "float16 (GPU)": "float16 (видеокарта)", "int8_float16 (GPU, low VRAM)": "int8_float16 (видеокарта, мало памяти)",
     "int8 (CPU)": "int8 (процессор)",
-    "MLX uses the Apple Silicon GPU through Metal; CPU cores continue handling audio and app work.":
-      "MLX использует видеокарту Apple Silicon через Metal; звук и сама программа работают на процессоре.",
-    "Device and compute type apply to faster-whisper CPU/CUDA. Saving restarts the managed gateway.":
-      "Устройство и тип вычислений относятся к faster-whisper. При сохранении сервер перезапускается.",
+    "On Apple Silicon the model runs on the built-in graphics.": "На Apple Silicon модель работает на встроенной видеокарте.",
+    "Saving restarts the speech server. A new model is downloaded on its first start.": "После сохранения сервер распознавания перезапустится. Новая модель скачивается при первом запуске.",
     "Advanced connection settings": "Дополнительные настройки подключения",
-    "Gateway URL": "Адрес сервера",
-    "Change this only when connecting to a gateway at a custom address.": "Меняйте, только если сервер находится по другому адресу.",
+    "Server address": "Адрес сервера",
+    "Change only if the speech server runs at another address.": "Меняйте, только если сервер распознавания работает по другому адресу.",
     // System page
     "Updates": "Обновления",
     "The app only tells you about a new version; it downloads nothing by itself.":
@@ -920,7 +902,7 @@
     "Server restart failed: {error}": "Не удалось перезапустить сервер: {error}",
     "Stopping server…": "Останавливаю сервер…", "Managed server stopped.": "Сервер остановлен.",
     "Server was not stopped: {error}": "Сервер не остановлен: {error}",
-    "HUD hidden.": "HUD скрыт.", "Could not hide HUD: {error}": "Не удалось скрыть HUD: {error}",
+    "Overlay hidden.": "Окно записи скрыто.", "Could not hide the overlay: {error}": "Не удалось скрыть окно записи: {error}",
     "Focus a text field anywhere — inserting in 3 seconds…": "Щёлкните в любое текстовое поле — вставка через 3 секунды…",
     "Inserted via {via}.": "Вставлено способом {via}.", "Insertion failed: {error}": "Не удалось вставить: {error}",
     "Voice clipboard cleared.": "Голосовой буфер очищен.",
@@ -1061,7 +1043,6 @@
 
   // Last gateway notice, kept so it can be redrawn in another language.
   let gatewayNow = null;
-  let readyNoticeTimer = 0;
   function renderGatewayProgress() {
     const panel = $("gatewayProgress");
     if (!gatewayNow) {
@@ -1069,15 +1050,12 @@
       return;
     }
     const { state, message, model, downloaded, total } = gatewayNow;
-    panel.className = `visible ${state === "ready" ? "ready" : state === "error" ? "error" : ""}`.trim();
+    panel.className = `visible ${state === "error" ? "error" : ""}`.trim();
     if (state === "external") {
       // A server this app did not start: it keeps its own model and device.
       panel.className = "visible";
       $("gatewayProgressTitle").textContent = tr("Using a speech server that is already running");
       $("gatewayProgressHint").textContent = tr("This app did not start it, so the model and device chosen here do not apply to it.");
-    } else if (state === "ready") {
-      $("gatewayProgressTitle").textContent = tr("Speech model ready");
-      $("gatewayProgressHint").textContent = tr("You can start dictating now.");
     } else if (state === "error") {
       $("gatewayProgressTitle").textContent = tr("Could not start speech model");
       $("gatewayProgressHint").textContent = message;
@@ -1103,18 +1081,10 @@
     const keep = state === "starting" && gatewayNow?.state === "starting";
     const downloaded = keep ? gatewayNow.downloaded : null;
     const total = keep ? gatewayNow.total : null;
-    gatewayNow = state ? { state, message, model, downloaded, total } : null;
+    // A ready model needs no notice: the state in the top bar says it.
+    // The notice stays only for a download, an error or a foreign server.
+    gatewayNow = state && state !== "ready" ? { state, message, model, downloaded, total } : null;
     renderGatewayProgress();
-    // "Ready" stays in the state pill; the notice makes room for the page.
-    clearTimeout(readyNoticeTimer);
-    if (state === "ready") {
-      readyNoticeTimer = setTimeout(() => {
-        if (gatewayNow?.state === "ready") setGatewayProgress(null);
-      }, 6000);
-    }
-    if (state === "ready") notify(tr("Speech model is ready. You can start dictating."), "ok");
-    else if (state === "external") notify(tr("Using a speech server that is already running"), "ok");
-    else if (state === "error") notify(tr("Speech model failed to start. Check the gateway message."), "err");
   }
 
   function loadTranscriptHistory() {
@@ -1203,7 +1173,7 @@
       copy.dataset.clipId = item.id;
       const remove = document.createElement("button");
       remove.className = "compact ghost clip-delete";
-      remove.textContent = "✕";
+      remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
       remove.title = tr("Delete");
       remove.setAttribute("aria-label", tr("Delete"));
       remove.dataset.clipDelete = item.id;
@@ -1269,8 +1239,8 @@
     $("whisper_device").disabled = mlx;
     $("whisper_compute").disabled = mlx;
     $("backendHint").textContent = tr(mlx
-      ? "MLX uses the Apple Silicon GPU through Metal; CPU cores continue handling audio and app work."
-      : "Device and compute type apply to faster-whisper CPU/CUDA. Saving restarts the managed gateway.");
+      ? "On Apple Silicon the model runs on the built-in graphics."
+      : "Saving restarts the speech server. A new model is downloaded on its first start.");
   }
 
   $("stt_provider").addEventListener("change", updateBackendControls);
@@ -1452,9 +1422,9 @@
   $("hideHud").addEventListener("click", async () => {
     try {
       await invoke("hide_hud");
-      status(tr("HUD hidden."), "ok");
+      status(tr("Overlay hidden."), "ok");
     } catch (e) {
-      status(tr("Could not hide HUD: {error}", { error: e }), "err");
+      status(tr("Could not hide the overlay: {error}", { error: e }), "err");
     }
   });
 
@@ -1541,7 +1511,7 @@
           setAppState("ready", "Ready");
         } else if (payload.state === "error") {
           setGatewayProgress("error", payload.message);
-          setAppState("", "Needs attention");
+          setAppState("error", "Needs attention");
           if (payload.message.startsWith("no gateway found")) showPage("local");
         } else if (payload.state === "stopped") {
           setGatewayProgress(null);
