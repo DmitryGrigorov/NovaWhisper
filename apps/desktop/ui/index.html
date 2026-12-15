@@ -211,6 +211,7 @@
   /* Local models guide */
   .guide-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
   .guide-tools-right { display: flex; align-items: center; gap: 10px; }
+  .guide-tools-right .pill { max-width: none; }
   .guide-note {
     margin-bottom: 12px; padding: 10px 14px; border: 1px solid #285d3b; border-radius: 12px;
     background: #172a21; color: #b9f3cc; font-size: 12.5px; overflow-wrap: anywhere;
@@ -405,7 +406,7 @@
         <div id="guideNote" data-dyn class="guide-note" hidden></div>
 
         <ol class="steps" data-dyn>
-          <li class="card">
+          <li class="card" id="gPythonStep">
             <div class="step-head"><strong id="gPythonTitle"></strong><span id="gPythonState" class="pill"></span></div>
             <p id="gPythonText"></p>
             <div class="inline-actions"><button type="button" id="gPythonLink" class="compact secondary"></button></div>
@@ -415,7 +416,7 @@
             <p id="gGpuText"></p>
             <div class="inline-actions"><button type="button" id="gGpuLink" class="compact secondary"></button></div>
           </li>
-          <li class="card">
+          <li class="card" id="gEngineStep">
             <div class="step-head"><strong id="gEngineTitle"></strong><span id="gEngineState" class="pill"></span></div>
             <p id="gEngineText"></p>
             <pre id="gCommands"></pre>
@@ -1544,6 +1545,7 @@
       gpu: "GPU", cpu: "CPU",
       stateReady: "Ready", stateNeeded: "Setup needed", stateChecking: "Checking…",
       noteHasEngine: "This copy already has a speech engine: {gateway}. Step 3 is done — check the other steps only if something does not work.",
+      noteBundled: "This copy comes with the speech engine, so Python and extra packages are not needed. Check the graphics card, choose the settings and start the server.",
       pythonTitle: "Install Python 3.11 or newer",
       pythonText: "The speech engine runs on Python. Install a current version and tick “Add python.exe to PATH” in the installer, then press “Check again”.",
       pythonMissing: "Not found",
@@ -1551,6 +1553,7 @@
       pythonLink: "Open python.org",
       gpuTitle: "Graphics card",
       gpuTextGpu: "An NVIDIA card with a current driver makes recognition faster than real time. Nothing else is needed: the CUDA libraries are installed in step 3.",
+      gpuTextBundled: "An NVIDIA card with a current driver makes recognition faster than real time. The CUDA libraries come with this copy; without a card, switch to CPU above.",
       gpuTextCpu: "CPU mode works on any computer but is slow with large models — use the Small model.",
       gpuTextMac: "Apple Silicon uses the built-in GPU through MLX. Nothing to install here.",
       gpuMissing: "No NVIDIA driver",
@@ -1579,6 +1582,7 @@
       gpu: "Видеокарта", cpu: "Процессор",
       stateReady: "Готово", stateNeeded: "Нужна настройка", stateChecking: "Проверка…",
       noteHasEngine: "У этой копии уже есть движок распознавания: {gateway}. Шаг 3 выполнен — остальные шаги проверяйте, только если что-то не работает.",
+      noteBundled: "Движок распознавания уже входит в эту копию, поэтому Python и дополнительные пакеты не нужны. Проверьте видеокарту, выберите настройки и запустите сервер.",
       pythonTitle: "Установите Python 3.11 или новее",
       pythonText: "Движок распознавания работает на Python. Установите актуальную версию, в установщике отметьте «Add python.exe to PATH», затем нажмите «Проверить снова».",
       pythonMissing: "Не найден",
@@ -1586,6 +1590,7 @@
       pythonLink: "Открыть python.org",
       gpuTitle: "Видеокарта",
       gpuTextGpu: "С видеокартой NVIDIA и свежим драйвером распознавание идёт быстрее реального времени. Больше ничего ставить не нужно: библиотеки CUDA установятся на шаге 3.",
+      gpuTextBundled: "С видеокартой NVIDIA и свежим драйвером распознавание идёт быстрее реального времени. Библиотеки CUDA уже входят в эту копию; без видеокарты выберите выше «Процессор».",
       gpuTextCpu: "Режим процессора работает на любом компьютере, но с большими моделями медленный — выберите модель Small.",
       gpuTextMac: "На Apple Silicon используется встроенная видеокарта через MLX. Здесь ничего ставить не нужно.",
       gpuMissing: "Драйвер NVIDIA не найден",
@@ -1664,8 +1669,13 @@
     // A gateway found outside the per-user folder (bundled sidecar, repo
     // checkout) means the manual install step does not apply.
     const ownEngine = engineReady && !info.venv_ready;
+    // The ready-to-run package ships the engine next to the app (see
+    // Launch::describe in gateway.rs): the Python and install steps go away.
+    const bundled = ownEngine && info.gateway.startsWith("bundled gateway");
     $("guideNote").hidden = !ownEngine;
-    $("guideNote").textContent = ownEngine ? fill(t.noteHasEngine, info) : "";
+    $("guideNote").textContent = !ownEngine ? "" : bundled ? t.noteBundled : fill(t.noteHasEngine, info);
+    $("gPythonStep").hidden = bundled;
+    $("gEngineStep").hidden = bundled;
 
     if (!info.python) setPill("gPythonState", t.pythonMissing, ownEngine ? "" : "bad");
     else if (!info.python_supported) setPill("gPythonState", fill(t.pythonUnsupported, info), "warn");
@@ -1679,7 +1689,7 @@
       $("gGpuText").textContent = t.gpuTextCpu;
       setPill("gGpuState", t.gpuNotNeeded);
     } else {
-      $("gGpuText").textContent = t.gpuTextGpu;
+      $("gGpuText").textContent = bundled ? t.gpuTextBundled : t.gpuTextGpu;
       setPill("gGpuState", info.gpu || t.gpuMissing, info.gpu ? "good" : "bad");
     }
 

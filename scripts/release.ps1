@@ -1,8 +1,14 @@
 # Build the portable Windows release: one executable, no installer.
 #
 #   scripts\release.ps1                 # test, build, copy to release\NovaWhisper-<version>.exe
-#   scripts\release.ps1 -SkipTests      # build and copy only
+#                                       # and pack release\NovaWhisper-<version>-windows.zip
+#   scripts\release.ps1 -SkipTests      # build and pack only
+#   scripts\release.ps1 -NoPackage      # only the small exe, no zip
 #   scripts\release.ps1 -Publish        # also create the GitHub release v<version>
+#
+# The zip is the ready-to-run package: NovaWhisper.exe plus the frozen speech
+# engine (whispr-gateway folder) side by side, so the PC needs no Python.
+# Build the engine first with scripts\build-gateway.ps1.
 #
 # The version comes from [workspace.package] in Cargo.toml - bump it there
 # before a release. The executable carries the gateway sources; on a PC
@@ -12,6 +18,7 @@
 param(
   [switch]$SkipTests,
   [switch]$Publish,
+  [switch]$NoPackage,
   [string]$NotesFile
 )
 $ErrorActionPreference = "Stop"
@@ -54,6 +61,30 @@ $sizeMb = [math]::Round((Get-Item $asset).Length / 1MB, 1)
 Write-Host ""
 Write-Host "Built $asset ($sizeMb MB)"
 
+# Ready-to-run package: the app finds whispr-gateway next to its own exe.
+$assets = @($asset)
+if (-not $NoPackage) {
+  $sidecar = Join-Path $repo "apps\desktop\src-tauri\gateway\whispr-gateway"
+  if (-not (Test-Path (Join-Path $sidecar "whispr-gateway.exe"))) {
+    throw "No speech engine in $sidecar - run scripts\build-gateway.ps1 first, or pass -NoPackage."
+  }
+  $package = Join-Path $outDir "NovaWhisper-$version-windows.zip"
+  $stageDir = Join-Path $env:TEMP "NovaWhisper-$version-windows"
+  if (Test-Path $stageDir) { Remove-Item -Recurse -Force $stageDir }
+  New-Item -ItemType Directory $stageDir | Out-Null
+  Copy-Item $asset (Join-Path $stageDir "NovaWhisper.exe")
+  Copy-Item -Recurse $sidecar (Join-Path $stageDir "whispr-gateway")
+  if (Test-Path $package) { Remove-Item $package }
+  # bsdtar in Windows 10+ writes a zip for the .zip suffix; Compress-Archive
+  # is slow and limited for files this size.
+  Invoke-Checked "Zip" { tar.exe -a -c -f $package -C $stageDir NovaWhisper.exe whispr-gateway }
+  Remove-Item -Recurse -Force $stageDir
+  $zipMb = [math]::Round((Get-Item $package).Length / 1MB)
+  Write-Host "Built $package ($zipMb MB)"
+  if ((Get-Item $package).Length -ge 2GB) { throw "$package is over the 2 GB limit of a GitHub release file." }
+  $assets += $package
+}
+
 if (-not $Publish) {
   Write-Host "To publish: scripts\release.ps1 -SkipTests -Publish   (creates GitHub release $tag)"
   return
@@ -68,6 +99,6 @@ git merge-base --is-ancestor $head origin/main
 if ($LASTEXITCODE -ne 0) { throw "HEAD is not on origin/main - merge and push before publishing." }
 
 Invoke-Checked "GitHub release" {
-  gh release create $tag $asset --title $version --notes-file $NotesFile --target $head
+  gh release create $tag @assets --title $version --notes-file $NotesFile --target $head
 }
 Write-Host "Published $tag"
