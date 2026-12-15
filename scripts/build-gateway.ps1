@@ -32,6 +32,9 @@ $collect = @(
 if ($backend -eq "cuda") { $collect += @("--collect-all", "nvidia") }
 
 if (Test-Path "$stage\whispr-gateway") { Remove-Item -Recurse -Force "$stage\whispr-gateway" }
+# PyInstaller logs INFO lines to stderr. With "Stop" and redirected output
+# PowerShell 5.1 turns them into errors, so judge by the exit code instead.
+$ErrorActionPreference = "Continue"
 & "$venv\Scripts\pyinstaller.exe" --noconfirm --clean --onedir --name whispr-gateway `
   --distpath $stage `
   --workpath $work `
@@ -39,6 +42,8 @@ if (Test-Path "$stage\whispr-gateway") { Remove-Item -Recurse -Force "$stage\whi
   --paths $gw `
   @collect `
   (Join-Path $gw "run_gateway.py")
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed (exit code $LASTEXITCODE)" }
+$ErrorActionPreference = "Stop"
 
 Write-Host ""
 Write-Host "Backend: $backend"

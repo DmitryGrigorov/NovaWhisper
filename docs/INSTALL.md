@@ -202,6 +202,11 @@ Installers land in `target/release/bundle/`. Notes:
   NSIS installer build fails on size, ship the portable layout instead: zip
   `whispr-desktop.exe` with the `whispr-gateway` folder side by side — the
   app also finds the sidecar next to its own executable.
+  `scripts\release.ps1` does exactly that after `scripts\build-gateway.ps1`:
+  it writes `release\NovaWhisper-<version>-windows.zip` (`NovaWhisper.exe` +
+  `whispr-gateway\`) next to the small `NovaWhisper-<version>.exe`, and
+  `-Publish` uploads both. This zip is the download the user guide points to
+  for people without Python.
 - Gateway discovery order at startup: `WHISPR_GATEWAY_BIN` env override →
   `whispr-gateway` next to the app executable or in the bundle resources →
   repo `server/gateway` with its `.venv` → `python`/`python3` on PATH →

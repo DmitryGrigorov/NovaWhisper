@@ -408,7 +408,18 @@ fn spawn_gateway(
 
 #[cfg(windows)]
 fn powershell_command(script: &str) -> Command {
-    let mut cmd = Command::new("powershell.exe");
+    // Windows PowerShell lives in the system folder on every Windows 10/11;
+    // the full path keeps the gateway starting when PATH has been trimmed.
+    let system_ps = std::env::var_os("SystemRoot")
+        .map(|root| {
+            PathBuf::from(root)
+                .join("System32")
+                .join("WindowsPowerShell")
+                .join("v1.0")
+                .join("powershell.exe")
+        })
+        .filter(|path| path.is_file());
+    let mut cmd = Command::new(system_ps.unwrap_or_else(|| PathBuf::from("powershell.exe")));
     cmd.args([
         "-NoLogo",
         "-NoProfile",

@@ -18,13 +18,18 @@ working without an internet connection.
 
 What that asks of the computer:
 
-- **Python 3.11 or newer** for the speech engine (the app's *Local models*
-  page checks this and gives the exact install commands).
+- **Nothing to install** with the ready-to-run package
+  `NovaWhisper-<version>-windows.zip`: it carries the speech engine, so no
+  Python, Node.js or AI tools are needed. Unpack, start, wait for the model —
+  step by step in [docs/USAGE.md](docs/USAGE.md#quick-start-without-installing-anything).
 - **An NVIDIA graphics card** is recommended on Windows: `large-v3` runs
   faster than real time on an RTX 3060 (12 GB). Without one, use CPU mode
   with the `small` model.
-- **Disk space**: roughly 2–3 GB for the engine with CUDA libraries, plus the
-  model — `large-v3` ≈ 3 GB, `large-v3-turbo` ≈ 1.6 GB, `small` ≈ 0.5 GB.
+- **Disk space**: about 1–2 GB for the package, plus the model —
+  `large-v3` ≈ 3 GB, `large-v3-turbo` ≈ 1.6 GB, `small` ≈ 0.5 GB.
+- The small `NovaWhisper-<version>.exe` (10 MB) has no engine inside and needs
+  **Python 3.11 or newer**; the app's *Local models* page gives the exact
+  install commands.
 
 The app goes online only for these, and nothing else:
 
@@ -75,19 +80,19 @@ macOS on Apple Silicon, and Linux (X11/XWayland).
 
 ## See it in action
 
-![NovaWhisper inserting dictated text at the cursor](assets/ScreenCapture.gif)
-
-<details>
-<summary>Full walkthrough (screenshots)</summary>
+![NovaWhisper home page](assets/home.png)
 
 | | |
 |---|---|
-| ![Ready status](assets/1.png) Whispr is ready | ![Hotkey and mic settings](assets/4.png) Set the global hotkey and microphone |
-| ![Language and engine settings](assets/7.png) Choose language, model, and insertion method | ![Gateway ready event log](assets/6.png) Save and wait for the speech model |
-| ![Start Dictation button](assets/2.png) Start dictation | ![Listening indicator](assets/3.png) Speak while Whispr listens |
-| ![HUD listening](assets/9.png) Control the recording from the HUD | ![HUD transcribing](assets/10.png) Stop and let recognition run |
-| ![Saved transcript](assets/5.png) Transcripts are saved to the Voice clipboard | ![Full window](assets/8.png) Manage everything from one window |
-| ![Tray menu](assets/11.png) Use the tray | |
+| ![Model download progress](assets/download.png) The first start downloads the model and shows what is left | ![Recording](assets/recording.png) Press the hotkey in any app and speak |
+| ![Recording overlay while listening](assets/hud-listening.png) Optional overlay with the live text | ![Recording overlay with the result](assets/hud-done.png) The text is inserted at the cursor |
+| ![Dictation settings](assets/dictation.png) Hotkeys, microphone, overlay | ![Text settings](assets/text.png) Language, cleanup, insertion, dictionary |
+| ![Speech engine settings](assets/engine.png) Model and device | ![Tray menu](assets/tray.png) Start, stop and switch the model from the tray |
+
+<details>
+<summary>Inserting text into another program (animation)</summary>
+
+![NovaWhisper inserting dictated text at the cursor](assets/ScreenCapture.gif)
 
 </details>
 

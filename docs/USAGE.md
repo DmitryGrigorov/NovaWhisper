@@ -28,19 +28,72 @@ Build and packaging details are in [INSTALL.md](INSTALL.md).
   it on exit and restarts it when you change the model.
 - **Tell you about new versions** without downloading anything by itself.
 
-## First start: packages and models
+## Which file to download
 
-The program file itself is small (about 11 MB) and contains neither Python
+Each [release](https://github.com/DmitryGrigorov/NovaWhisper/releases/latest)
+has two Windows downloads:
+
+| File | Size | Inside | For whom |
+|---|---|---|---|
+| `NovaWhisper-<version>-windows.zip` | about 1–2 GB | The app **and** the speech engine with NVIDIA support | Everyone who just wants to dictate. Nothing else to install: no Python, no Node.js, no AI tools |
+| `NovaWhisper-<version>.exe` | about 10 MB | The app only | People who already have Python and want to manage the engine themselves — see [The small download](#the-small-download-install-the-engine-yourself) |
+
+## Quick start without installing anything
+
+![Home page](../assets/home.png)
+
+1. **Download** `NovaWhisper-<version>-windows.zip` from the
+   [latest release](https://github.com/DmitryGrigorov/NovaWhisper/releases/latest).
+2. **Unpack** it to a folder of your own, for example `Documents\NovaWhisper`.
+   Keep `NovaWhisper.exe` and the `whispr-gateway` folder next to each other —
+   the app finds its engine there.
+3. **Start** `NovaWhisper.exe`. The build is not signed, so Windows may warn
+   the first time: **More info → Run anyway**.
+4. **Wait for the model.** On the first start the app downloads the speech
+   model from the internet once (Large v3 Turbo ≈ 1.6 GB). The window shows
+   how much is downloaded and how much is left; keep the app open.
+
+   ![Model download progress](../assets/download.png)
+
+5. When the top right corner says **Ready**, click into any text field —
+   a document, a browser, a chat — press **Ctrl+Shift+Space**, speak, and press
+   **Ctrl+Shift+Space** again. The text appears at the cursor.
+
+   ![Recording](../assets/recording.png)
+
+That is all. After the first start the app works without the internet.
+
+**No NVIDIA graphics card?** The same package works on the processor, only
+slower. Open **Speech engine** and set Device **CPU**, Compute type **int8**,
+Model **Small**, then press **Save Changes**. The **Local models** page has a
+button that fills these in.
+
+![Local models page in the ready-to-run package](../assets/local-models.png)
+
+**Disk space**: about 1–2 GB for the unpacked package plus the model
+(Small ≈ 0.5 GB, Large v3 Turbo ≈ 1.6 GB, Large v3 ≈ 3 GB).
+
+**Updating**: unpack the new zip over the old folder (or into a new one).
+Settings, transcripts and downloaded models are kept.
+
+## The small download: install the engine yourself
+
+This part is only for `NovaWhisper-<version>.exe`, the 10 MB file without
+the engine. With the zip package above you can skip it.
+
+### What it needs
+
+This program file is small (about 10 MB) and contains neither Python
 nor the speech models. Before the first dictation the computer needs three
 things, installed once. The **Local models** page in the app checks each of
 them and shows what is still missing.
 
-### 1. Python
+#### 1. Python
 
 Install [Python 3.11 or newer](https://www.python.org/downloads/). On Windows
 tick **Add python.exe to PATH** in the installer.
 
-### 2. The speech engine (Python packages)
+#### 2. The speech engine (Python packages)
 
 The app unpacks its engine to `%APPDATA%\whispr\gateway` and shows the
 commands to run in PowerShell — copy them from the **Local models** page. They
@@ -57,7 +110,7 @@ Choose **GPU** on the guide page if you have an NVIDIA card with a current
 driver (a separate CUDA Toolkit is not needed), otherwise **CPU**. On Apple
 Silicon the guide installs `mlx-whisper` instead.
 
-### 3. The Whisper model
+#### 3. The Whisper model
 
 The model is downloaded automatically from Hugging Face the first time the
 server starts with it, and is reused afterwards. Keep the app open until the
@@ -82,7 +135,7 @@ $env:HF_HUB_DISABLE_XET = "1"
 .\.venv\Scripts\python.exe -c "from faster_whisper import download_model; print(download_model('large-v3'))"
 ```
 
-### 4. Settings and start
+#### 4. Settings and start
 
 On the **Local models** page press **Fill in these settings**, then **Save
 Changes**, then **Start server**. Recommended values:
@@ -95,6 +148,8 @@ Changes**, then **Start server**. Recommended values:
 | Model | Large v3 Turbo or Large v3 | Small |
 
 ## Everyday use
+
+![Recording overlay](../assets/hud-listening.png)
 
 1. Start NovaWhisper. It sits in the tray; the window can be closed.
 2. Click into any text field.
@@ -117,6 +172,10 @@ cursor was in the wrong place.
 | **Text** | Language, cleanup mode, insertion method, dictionary, snippets |
 | **Speech engine** | Server controls, provider, model, device |
 | **System** | Version and update check |
+
+| Dictation | Text | Speech engine |
+|---|---|---|
+| ![Dictation page](../assets/dictation.png) | ![Text page](../assets/text.png) | ![Speech engine page](../assets/engine.png) |
 
 **Ctrl+1…6** open the sections and **Ctrl+S** saves. The tray icon opens the window on a left click; its right-click menu starts and stops dictation, copies the latest transcript and switches the model and the dictation language.
 
@@ -143,12 +202,13 @@ the speech server.
 
 ## Updating and removing
 
-- **Update**: replace the program file with the new one. The engine folder,
-  its packages, the models and your settings are kept.
+- **Update**: unpack the new zip over the old folder, or replace the program
+  file with the new one. The engine folder, its packages, the models and your
+  settings are kept.
 - **Free disk space**: delete unused `models--…` folders from
   `%USERPROFILE%\.cache\huggingface\hub`.
 - **Remove everything**: quit the app from the tray, then delete the program
-  file, `%APPDATA%\whispr` (settings, engine, packages, log) and the model
+  folder (or file), `%APPDATA%\whispr` (settings, engine, packages, log) and the model
   folders.
 
 ## If something does not work
@@ -162,5 +222,6 @@ the speech server.
 | The text is not inserted | Try **Clipboard paste** or **Type keystrokes** on the Text page; use Ctrl+Alt+C to get the text meanwhile |
 | The hotkey does nothing | Another program holds the combination — set a different one on the Dictation page |
 | Windows warns on first start | The build is not signed: **More info → Run anyway** |
+| The zip package says the engine is missing | `NovaWhisper.exe` was moved away from the `whispr-gateway` folder — keep both in one folder |
 
 More cases are in the Troubleshooting section of [INSTALL.md](INSTALL.md).
