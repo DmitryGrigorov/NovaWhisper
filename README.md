@@ -8,6 +8,8 @@
 
 </div>
 
+![NovaWhisper inserting dictated text at the cursor](assets/ScreenCapture.gif)
+
 ## Whisper for local use
 
 NovaWhisper is a build of Whisper meant to run **on your own computer**. Out
@@ -88,13 +90,6 @@ macOS on Apple Silicon, and Linux (X11/XWayland).
 | ![Recording overlay while listening](assets/hud-listening.png) Optional overlay with the live text | ![Recording overlay with the result](assets/hud-done.png) The text is inserted at the cursor |
 | ![Dictation settings](assets/dictation.png) Hotkeys, microphone, overlay | ![Text settings](assets/text.png) Language, cleanup, insertion, dictionary |
 | ![Speech engine settings](assets/engine.png) Model and device | ![Tray menu](assets/tray.png) Start, stop and switch the model from the tray |
-
-<details>
-<summary>Inserting text into another program (animation)</summary>
-
-![NovaWhisper inserting dictated text at the cursor](assets/ScreenCapture.gif)
-
-</details>
 
 ## How it works
 
