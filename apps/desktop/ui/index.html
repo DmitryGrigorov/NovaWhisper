@@ -650,18 +650,18 @@
             <div class="control">
               <select id="whisper_model">
                 <optgroup label="Recommended">
-                  <option value="large-v3-turbo">Large v3 Turbo — fast, multilingual</option>
-                  <option value="large-v3">Large v3 — best multilingual accuracy</option>
-                  <option value="small">Small — lower memory, multilingual</option>
+                  <option value="large-v3-turbo">Large v3 Turbo</option>
+                  <option value="large-v3">Large v3</option>
+                  <option value="small">Small</option>
                 </optgroup>
                 <optgroup label="Multilingual">
-                  <option value="tiny">Tiny — fastest, lowest accuracy</option>
+                  <option value="tiny">Tiny</option>
                   <option value="base">Base</option>
                   <option value="medium">Medium</option>
                   <option value="large-v1">Large v1</option>
                   <option value="large-v2">Large v2</option>
-                  <option value="large">Large — alias for Large v3</option>
-                  <option value="turbo">Turbo — alias for Large v3 Turbo</option>
+                  <option value="large">Large</option>
+                  <option value="turbo">Turbo</option>
                 </optgroup>
                 <optgroup label="English only / English optimized">
                   <option value="tiny.en">Tiny English</option>
@@ -748,7 +748,13 @@
   const { invoke } = window.__TAURI__.core;
   const { listen } = window.__TAURI__.event;
   const $ = (id) => document.getElementById(id);
-  const status = (msg, cls) => { $("status").textContent = msg; $("status").className = cls || ""; };
+  let statusTimer;
+  const status = (msg, cls) => {
+    clearTimeout(statusTimer);
+    $("status").textContent = msg;
+    $("status").className = cls || "";
+    if (cls === "ok") statusTimer = setTimeout(() => status(dirty ? tr("Unsaved changes.") : ""), 3000);
+  };
   const log = (msg, cls) => {
     const line = document.createElement("div");
     if (cls) line.className = cls;
@@ -784,6 +790,7 @@
     "Press {hotkey} in any app to start and stop dictation.": "Нажмите {hotkey} в любой программе, чтобы начать и остановить диктовку.",
     "Hotkey": "Клавиша", "Model": "Модель",
     "Search transcripts": "Поиск по расшифровкам", "Nothing found.": "Ничего не найдено.",
+    "No transcript to copy yet.": "Пока нечего копировать.",
     "Delete": "Удалить", "Transcript deleted.": "Расшифровка удалена.",
     "Unsaved changes.": "Есть несохранённые изменения.",
     // Gateway notice
@@ -859,12 +866,6 @@
       "Large v3 Turbo — скорость, Large v3 — точность, Small — при нехватке видеопамяти.",
     "Recommended": "Рекомендуемые", "Multilingual": "Многоязычные",
     "English only / English optimized": "Только английский",
-    "Large v3 Turbo — fast, multilingual": "Large v3 Turbo — быстрая, многоязычная",
-    "Large v3 — best multilingual accuracy": "Large v3 — лучшая точность, многоязычная",
-    "Small — lower memory, multilingual": "Small — мало памяти, многоязычная",
-    "Tiny — fastest, lowest accuracy": "Tiny — самая быстрая, наименее точная",
-    "Large — alias for Large v3": "Large — то же, что Large v3",
-    "Turbo — alias for Large v3 Turbo": "Turbo — то же, что Large v3 Turbo",
     "{name} — custom model": "{name} — своя модель",
     "Device": "Устройство", "Auto": "Авто", "CUDA (NVIDIA GPU)": "CUDA (видеокарта NVIDIA)", "CPU": "Процессор",
     "Compute type": "Тип вычислений", "Default": "По умолчанию",
@@ -1015,7 +1016,18 @@
   let recordingNow = false;
   function setRecording(recording) {
     recordingNow = recording;
+    updateServerButtons();
     $("toggle").textContent = tr(recording ? "Stop Dictation" : "Start Dictation");
+  }
+
+  let serverState = "";
+  function updateServerButtons() {
+    const busy = recordingNow || serverState === "starting" || appStateNow.label === "Transcribing…";
+    const external = serverState === "external" || config?.manage_gateway === false;
+    const running = serverState === "ready";
+    $("startGateway").disabled = $("gStart").disabled = busy || external || running;
+    $("restartGateway").disabled = busy || external;
+    $("stopGateway").disabled = recordingNow || appStateNow.label === "Transcribing…" || external || !["ready", "starting"].includes(serverState);
   }
 
   function updateProviderControls() {
@@ -1077,6 +1089,8 @@
     }
   }
   function setGatewayProgress(state, message = "") {
+    serverState = state;
+    updateServerButtons();
     const model = ($("whisper_model").value || config?.whisper_model || "Whisper").trim();
     // Another "starting" notice must not drop the size shown so far.
     const keep = state === "starting" && gatewayNow?.state === "starting";
@@ -1116,15 +1130,19 @@
     loader.classList.add("visible");
   }
 
-  function addTranscript(text, durationMs) {
+  const sessionOrder = new WeakMap();
+  function addTranscript(text, durationMs, session) {
     const clean = (text || "").trim();
     if (!clean) return;
-    transcriptHistory.unshift({
+    const item = {
       id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
       text: clean,
       createdAt: Date.now(),
       durationMs: Number(durationMs) || 0,
-    });
+    };
+    const index = transcriptHistory.findIndex((entry) => (sessionOrder.get(entry) || 0) <= session);
+    sessionOrder.set(item, session);
+    transcriptHistory.splice(index < 0 ? transcriptHistory.length : index, 0, item);
     transcriptHistory = transcriptHistory.slice(0, HISTORY_LIMIT);
     saveTranscriptHistory();
     renderTranscriptHistory();
@@ -1189,19 +1207,7 @@
 
   async function copyTranscript(text, button) {
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        const fallback = document.createElement("textarea");
-        fallback.value = text;
-        fallback.style.position = "fixed";
-        fallback.style.opacity = "0";
-        document.body.append(fallback);
-        fallback.select();
-        const copied = document.execCommand("copy");
-        fallback.remove();
-        if (!copied) throw new Error("clipboard access is unavailable");
-      }
+      await invoke("copy_transcript", { text });
       const previous = button.textContent;
       button.textContent = tr("Copied ✓");
       status(tr("Transcript copied to clipboard."), "ok");
@@ -1237,8 +1243,7 @@
 
   function updateBackendControls() {
     const mlx = $("stt_provider").value === "whisper_mlx";
-    $("whisper_device").disabled = mlx;
-    $("whisper_compute").disabled = mlx;
+    updateProviderControls();
     $("backendHint").textContent = tr(mlx
       ? "On Apple Silicon the model runs on the built-in graphics."
       : "Saving restarts the speech server. A new model is downloaded on its first start.");
@@ -1253,8 +1258,12 @@
       status(tr("Press the shortcut you want to use. Press Escape to cancel."));
     });
 
+    field.addEventListener("blur", () => {
+      if (recordingHotkey) status(dirty ? tr("Unsaved changes.") : "");
+      recordingHotkey = false;
+    });
     field.addEventListener("keydown", (event) => {
-      if (!recordingHotkey) return;
+      if (!recordingHotkey || event.key === "Tab") return;
       event.preventDefault();
       event.stopPropagation();
       if (event.key === "Escape") {
@@ -1343,23 +1352,24 @@
 
   $("save").addEventListener("click", async () => {
     try {
-      config.gateway_url = $("gateway_url").value.trim();
-      config.hotkey = $("hotkey").value.trim();
-      config.copy_latest_hotkey = $("copy_latest_hotkey").value.trim();
-      config.language = $("language").value;
-      config.polish_mode = $("polish_mode").value;
-      config.insert_method = $("insert_method").value;
-      config.show_hud = $("show_hud").checked;
-      config.autohide_hud = $("autohide_hud").checked;
-      config.manage_gateway = $("manage_gateway").checked;
-      config.stt_provider = $("stt_provider").value;
-      config.whisper_model = $("whisper_model").value.trim() || "large-v3";
-      config.whisper_device = $("whisper_device").value;
-      config.whisper_compute = $("whisper_compute").value;
-      config.microphone = $("microphone").value || null;
-      config.ui_language = uiLang;
-      config.dictionary = $("dictionary").value.split("\n").map(s => s.trim()).filter(Boolean);
-      config.snippets = $("snippets").value.split("\n").map(s => s.trim()).filter(Boolean)
+      const draft = { ...config };
+      draft.gateway_url = $("gateway_url").value.trim();
+      draft.hotkey = $("hotkey").value.trim();
+      draft.copy_latest_hotkey = $("copy_latest_hotkey").value.trim();
+      draft.language = $("language").value;
+      draft.polish_mode = $("polish_mode").value;
+      draft.insert_method = $("insert_method").value;
+      draft.show_hud = $("show_hud").checked;
+      draft.autohide_hud = $("autohide_hud").checked;
+      draft.manage_gateway = $("manage_gateway").checked;
+      draft.stt_provider = $("stt_provider").value;
+      draft.whisper_model = $("whisper_model").value.trim() || "large-v3";
+      draft.whisper_device = $("whisper_device").value;
+      draft.whisper_compute = $("whisper_compute").value;
+      draft.microphone = $("microphone").value || null;
+      draft.ui_language = uiLang;
+      draft.dictionary = $("dictionary").value.split("\n").map(s => s.trim()).filter(Boolean);
+      draft.snippets = $("snippets").value.split("\n").map(s => s.trim()).filter(Boolean)
         .map((line) => {
           const idx = line.indexOf("::");
           if (idx < 0) return null;
@@ -1368,7 +1378,9 @@
             expansion: line.slice(idx + 2).trim().replaceAll("\\n", "\n"),
           };
         }).filter(Boolean);
-      await invoke("save_config", { config });
+      await invoke("save_config", { config: draft });
+      config = draft;
+      updateServerButtons();
       setDirty(false);
       updateHomeSummary();
       status(tr("Settings saved."), "ok");
@@ -1379,10 +1391,7 @@
 
   $("toggle").addEventListener("click", async () => {
     try {
-      const recording = await invoke("toggle_dictation");
-      setRecording(recording);
-      setAppState(recording ? "recording" : "ready", recording ? "Recording" : "Ready");
-      status(tr(recording ? "Recording…" : "Stopped."));
+      await invoke("toggle_dictation");
     } catch (e) {
       status(`${e}`, "err");
     }
@@ -1391,7 +1400,6 @@
   $("startGateway").addEventListener("click", async () => {
     try {
       status(tr("Starting server…"));
-      setGatewayProgress("starting");
       await invoke("start_gateway");
       status(tr("Server start requested. Waiting for readiness…"), "ok");
     } catch (e) {
@@ -1402,7 +1410,6 @@
   $("restartGateway").addEventListener("click", async () => {
     try {
       status(tr("Restarting server…"));
-      setGatewayProgress("starting");
       await invoke("restart_gateway");
       status(tr("Server restart requested. Waiting for readiness…"), "ok");
     } catch (e) {
@@ -1469,25 +1476,43 @@
     status(tr("Voice clipboard cleared."));
   });
 
+  let currentSession = 0;
+  let sessionFailed = false;
   listen("whispr://event", ({ payload }) => {
+    if (payload.session != null) {
+      if (payload.session < currentSession) {
+        if (payload.kind === "final") addTranscript(payload.text, payload.duration_ms, payload.session);
+        return;
+      }
+      currentSession = payload.session;
+    }
     switch (payload.kind) {
       case "status":
         log(payload.recording ? "● recording started" : "○ recording stopped");
         setRecording(payload.recording);
-        setAppState(payload.recording ? "recording" : "ready", payload.recording ? "Recording" : "Ready");
-        if (payload.recording) setClipboardLoading("listening");
-        else if ($("clipboardLoader").classList.contains("visible")) setClipboardLoading("transcribing");
+        if (payload.recording) {
+          sessionFailed = false;
+          status("");
+          setAppState("recording", "Recording");
+          setClipboardLoading("listening");
+        } else if (!sessionFailed && payload.pending) {
+          setAppState("", "Transcribing…");
+          setClipboardLoading("transcribing");
+        } else if (!sessionFailed) {
+          setAppState("ready", "Ready");
+        }
+        updateServerButtons();
         break;
       case "partial": log(`partial: ${payload.text}`); break;
       case "final":
         setClipboardLoading(null);
         log(`final (${payload.duration_ms} ms): ${payload.text}`, "ok");
-        addTranscript(payload.text, payload.duration_ms);
+        addTranscript(payload.text, payload.duration_ms, payload.session);
         break;
       case "inserted": log(`inserted via ${payload.via}`, "ok"); break;
-      case "copied":
-        log("latest transcript copied to clipboard", "ok");
-        status(tr("Latest transcript copied to clipboard."), "ok");
+      case "copy-latest":
+        if (transcriptHistory.length) $("copyLatest").click();
+        else status(tr("No transcript to copy yet."));
         break;
       case "gateway":
         if (payload.downloaded_bytes != null) {
@@ -1530,6 +1555,10 @@
         break;
       case "error":
         setClipboardLoading(null);
+        sessionFailed = true;
+        setAppState("error", "Needs attention");
+        updateServerButtons();
+        status(payload.message, "err");
         log(`error: ${payload.message}`, "err");
         break;
     }
@@ -1617,6 +1646,8 @@
   let guideInfo = null;
   let guideBackend = null; // "gpu" | "cpu"; chosen from the detected hardware until the user picks
   let latestVersion = "";
+  const PAGE_KEY = "whispr-page";
+  const savedPage = localStorage.getItem(PAGE_KEY);
   let currentPage = "home";
 
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
@@ -1791,7 +1822,6 @@
   setInterval(checkForUpdate, 6 * 60 * 60 * 1000);
 
   // ---- Pages ------------------------------------------------------------
-  const PAGE_KEY = "whispr-page";
   const PAGE_TITLES = {
     home: "Home", dictation: "Dictation", text: "Text", engine: "Speech engine", system: "System",
   };
@@ -1892,7 +1922,7 @@
     .then(() => setLanguage(config.ui_language || uiLang))
     .then(() => {
       // Open where the user left off, unless something already moved them.
-      const last = localStorage.getItem(PAGE_KEY);
+      const last = savedPage;
       if (currentPage === "home" && NAV_ITEMS.some((item) => item.dataset.page === last)) showPage(last);
     })
     .catch((e) => status(tr("Failed to load config: {error}", { error: e }), "err"))

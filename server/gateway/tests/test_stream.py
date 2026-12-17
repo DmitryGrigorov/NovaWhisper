@@ -1,5 +1,6 @@
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import MAX_AUDIO_FRAME_BYTES, app
@@ -11,6 +12,16 @@ START = {
     "dictionary": ["Whispr"],
     "polish": {"mode": "fillers"},
 }
+
+
+def test_preload_failure_prevents_ready(monkeypatch):
+    def fail():
+        raise RuntimeError("model unavailable")
+
+    monkeypatch.setenv("WHISPR_STT_PROVIDER", "whisper_local")
+    monkeypatch.setattr("app.providers.whisper_local.load_model", fail)
+    with pytest.raises(RuntimeError, match="model unavailable"), TestClient(app):
+        pytest.fail("server reported ready with no model")
 
 
 def test_stream_end_to_end(monkeypatch):

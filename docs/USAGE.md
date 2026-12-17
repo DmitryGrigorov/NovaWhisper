@@ -50,7 +50,7 @@ has two Windows downloads:
 3. **Start** `NovaWhisper.exe`. The build is not signed, so Windows may warn
    the first time: **More info → Run anyway**.
 4. **Wait for the model.** On the first start the app downloads the speech
-   model from the internet once (Large v3 Turbo ≈ 1.6 GB). The window shows
+   model from the internet once (Large v3 ≈ 3 GB by default). The window shows
    how much is downloaded and how much is left; keep the app open.
 
    ![Model download progress](../assets/download.png)

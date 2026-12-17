@@ -17,6 +17,11 @@ use dictation::DictationState;
 use whispr_core::AppConfig;
 
 #[tauri::command]
+fn copy_transcript(text: String) -> Result<(), String> {
+    whispr_insert::copy_to_clipboard(&text).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn get_config() -> AppConfig {
     AppConfig::load()
 }
@@ -36,14 +41,24 @@ fn save_config(app: AppHandle, config: AppConfig) -> Result<(), String> {
 /// settings window and by the tray menu.
 pub(crate) fn apply_config(app: &AppHandle, config: AppConfig) -> Result<(), String> {
     let previous = AppConfig::load();
-    config.save().map_err(|e| e.to_string())?;
-    if previous.hotkey != config.hotkey || previous.copy_latest_hotkey != config.copy_latest_hotkey
-    {
-        app.global_shortcut()
-            .unregister_all()
-            .map_err(|e| e.to_string())?;
-        register_hotkeys(app, &config)?;
-    }
+    let manager = app.global_shortcut();
+    let old: Vec<_> = hotkeys(&previous)
+        .filter_map(|key| key.parse::<Shortcut>().ok())
+        .filter(|s| manager.is_registered(*s))
+        .collect();
+    change_hotkeys(
+        &old,
+        &config,
+        |s, enable| {
+            let result = if enable {
+                manager.register(s)
+            } else {
+                manager.unregister(s)
+            };
+            result.map_err(|e| format!("Cannot change shortcut {s}: {e}"))
+        },
+        || config.save().map_err(|e| e.to_string()),
+    )?;
     if previous.show_hud && !config.show_hud {
         dictation::hide_hud(app);
     }
@@ -62,7 +77,7 @@ fn toggle_dictation(app: AppHandle) -> Result<bool, String> {
 
 #[tauri::command]
 fn start_gateway(app: AppHandle) {
-    gateway::restart(&app);
+    gateway::ensure(&app);
 }
 
 #[tauri::command]
@@ -121,26 +136,58 @@ fn hide_hud(app: AppHandle) {
 #[tauri::command]
 async fn test_insert(app: AppHandle, text: String, method: String) -> Result<String, String> {
     tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-    dictation::insert_text(&app, text, whispr_insert::InsertMethod::parse(&method))
-        .await
-        .map(|via| format!("{via:?}"))
+    dictation::insert_text(
+        &app,
+        text,
+        whispr_insert::InsertMethod::parse(&method),
+        None,
+    )
+    .await
+    .map(|via| format!("{via:?}"))
 }
 
-fn register_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), String> {
-    let shortcut: Shortcut = hotkey
-        .parse()
-        .map_err(|e| format!("invalid hotkey {hotkey:?}: {e}"))?;
-    app.global_shortcut()
-        .register(shortcut)
-        .map_err(|e| format!("failed to register hotkey {hotkey:?}: {e}"))
+fn hotkeys(cfg: &AppConfig) -> impl Iterator<Item = &str> {
+    [cfg.hotkey.as_str(), cfg.copy_latest_hotkey.as_str()]
+        .into_iter()
+        .filter(|s| !s.is_empty())
 }
 
-fn register_hotkeys(app: &AppHandle, config: &AppConfig) -> Result<(), String> {
-    register_hotkey(app, &config.hotkey)?;
-    if !config.copy_latest_hotkey.is_empty() && config.copy_latest_hotkey != config.hotkey {
-        register_hotkey(app, &config.copy_latest_hotkey)?;
+// Reserve new keys before releasing the old ones. Swaps reuse existing registrations.
+fn change_hotkeys(
+    old: &[Shortcut],
+    cfg: &AppConfig,
+    mut set: impl FnMut(Shortcut, bool) -> Result<(), String>,
+    save: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let new = hotkeys(cfg)
+        .map(|key| {
+            key.parse::<Shortcut>()
+                .map_err(|e| format!("Invalid shortcut {key}: {e}"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if new.len() == 2 && new[0] == new[1] {
+        return Err("Use different shortcuts for dictation and copying.".into());
     }
-    Ok(())
+    let mut undo = Vec::new();
+    let result = (|| {
+        for (from, to, enable) in [(&new[..], old, true), (old, &new[..], false)] {
+            for &key in from {
+                if !to.contains(&key) {
+                    set(key, enable)?;
+                    undo.push((key, !enable));
+                }
+            }
+        }
+        save()
+    })();
+    if result.is_err() {
+        for (key, enable) in undo.into_iter().rev() {
+            if let Err(e) = set(key, enable) {
+                tracing::warn!("Shortcut rollback failed: {e}");
+            }
+        }
+    }
+    result
 }
 
 /// True when the fired shortcut is the copy-latest one (dictation toggle wins
@@ -195,10 +242,10 @@ fn main() {
                 .build(),
         )
         .manage(DictationState::default())
-        .manage(dictation::LatestTranscript::default())
         .manage(gateway::GatewayState::default())
         .invoke_handler(tauri::generate_handler![
             get_config,
+            copy_transcript,
             list_microphones,
             save_config,
             toggle_dictation,
@@ -251,8 +298,10 @@ fn main() {
             tray::build(app)?;
 
             let cfg = AppConfig::load();
-            if let Err(e) = register_hotkeys(handle, &cfg) {
-                tracing::warn!("{e}");
+            for key in hotkeys(&cfg) {
+                if let Err(e) = handle.global_shortcut().register(key) {
+                    tracing::warn!("Cannot register {key}: {e}");
+                }
             }
 
             // Bring up the local gateway with the app (no manual Python).
@@ -289,4 +338,52 @@ fn main() {
                 gateway::shutdown(app);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn conflict_and_failed_save_restore_previous_shortcuts() {
+        let cfg = AppConfig::default();
+        let old = ["ctrl+f8".parse::<Shortcut>().unwrap()];
+        for conflict in [true, false] {
+            let mut active = old.to_vec();
+            let mut saved = false;
+            let result = change_hotkeys(
+                &old,
+                &cfg,
+                |key, enable| {
+                    if conflict && key == cfg.copy_latest_hotkey.parse::<Shortcut>().unwrap() {
+                        return Err("busy".into());
+                    }
+                    if enable {
+                        active.push(key)
+                    } else {
+                        active.retain(|s| *s != key)
+                    }
+                    Ok(())
+                },
+                || {
+                    saved = true;
+                    Err("disk full".into())
+                },
+            );
+            assert!(result.is_err());
+            assert_eq!(saved, !conflict);
+            assert_eq!(active, old);
+        }
+    }
+
+    #[test]
+    fn duplicate_or_invalid_keys_never_change_registrations() {
+        for key in ["ctrl+shift+space", "bad-key"] {
+            let cfg = AppConfig {
+                copy_latest_hotkey: key.into(),
+                ..Default::default()
+            };
+            assert!(change_hotkeys(&[], &cfg, |_, _| panic!(), || panic!()).is_err());
+        }
+    }
 }

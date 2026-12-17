@@ -13,7 +13,7 @@ import re
 
 # Conservative filler list: only tokens that are near-unambiguous disfluencies.
 FILLER_RE = re.compile(
-    r"\b(?:um+|uh+|uhm+|erm+|ehm+|hmm+|mhm+|ah+h*)\b[,.!?]?\s*",
+    r"\b(?:um+|uh+|uhm+|erm+|ehm+|hmm+|mhm+|ah+h*|э{3,}|м{3,})\b[,.!?]?\s*",
     re.IGNORECASE,
 )
 DUP_WORD_RE = re.compile(r"\b(\w+)(\s+\1\b)+", re.IGNORECASE)

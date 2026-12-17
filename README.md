@@ -138,6 +138,7 @@ and troubleshooting, see **[docs/INSTALL.md](docs/INSTALL.md)**.
 
 ```sh
 cargo test --workspace
+node --test apps/desktop/tests/ui.test.cjs  # UI tests only, Node.js 20+
 cd server/gateway && ./.venv/bin/python -m pytest
 ```
 

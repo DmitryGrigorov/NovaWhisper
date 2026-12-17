@@ -36,10 +36,9 @@ async def lifespan(_app: FastAPI):
     if resolve_provider_name() == "whisper_local":
         from .providers.whisper_local import load_model
 
-        try:
-            await asyncio.to_thread(load_model)
-        except Exception:
-            logger.exception("failed to preload whisper model")
+        # Uvicorn must not serve /healthz until the model is usable. A startup
+        # exception goes to gateway.log and the desktop reports the failed start.
+        await asyncio.to_thread(load_model)
     yield
 
 
@@ -71,7 +70,10 @@ async def stream(ws: WebSocket) -> None:
             return
 
         audio = start.get("audio", {})
-        if audio.get("format", "pcm_s16le") != "pcm_s16le" or audio.get("sample_rate", 16000) != 16000:
+        if (
+            audio.get("format", "pcm_s16le") != "pcm_s16le"
+            or audio.get("sample_rate", 16000) != 16000
+        ):
             await ws.send_json({"type": "error", "message": "unsupported audio format"})
             return
 
@@ -85,7 +87,10 @@ async def stream(ws: WebSocket) -> None:
         if (
             not isinstance(dictionary, list)
             or len(dictionary) > MAX_DICTIONARY_TERMS
-            or any(not isinstance(term, str) or len(term) > MAX_DICTIONARY_TERM_CHARS for term in dictionary)
+            or any(
+                not isinstance(term, str) or len(term) > MAX_DICTIONARY_TERM_CHARS
+                for term in dictionary
+            )
         ):
             await ws.send_json({"type": "error", "message": "invalid dictionary"})
             return

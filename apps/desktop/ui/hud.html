@@ -109,7 +109,12 @@
     }
   });
 
+  let currentSession = 0;
   listen("whispr://event", ({ payload }) => {
+    if (payload.session != null) {
+      if (payload.session < currentSession) return;
+      currentSession = payload.session;
+    }
     switch (payload.kind) {
       case "status":
         dot.className = payload.recording ? "" : "idle";
@@ -119,9 +124,9 @@
           copyButton.disabled = true;
           textEl.textContent = tr("Listening…");
           loadLanguage().then(() => {
-            if (!latestTranscript) textEl.textContent = tr("Listening…");
+            if (currentSession === payload.session && !stopButton.disabled && !latestTranscript) textEl.textContent = tr("Listening…");
           });
-        } else if (!latestTranscript) {
+        } else if (payload.pending && !latestTranscript) {
           textEl.textContent = tr("Transcribing…");
         }
         break;
