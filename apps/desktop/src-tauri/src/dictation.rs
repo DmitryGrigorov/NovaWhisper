@@ -36,9 +36,14 @@ pub async fn insert_text(
     app: &AppHandle,
     text: String,
     method: InsertMethod,
+    session: Option<u64>,
 ) -> Result<whispr_insert::InsertedVia, String> {
     let (tx, rx) = oneshot::channel();
     app.run_on_main_thread(move || {
+        if session.is_some_and(|id| !is_latest_session(id)) {
+            let _ = tx.send(Err("A newer recording has started.".into()));
+            return;
+        }
         let result = whispr_insert::insert_text(&text, method).map_err(|e| e.to_string());
         let _ = tx.send(result);
     })
@@ -51,42 +56,9 @@ pub async fn insert_text(
 #[derive(Default)]
 pub struct DictationState(pub Mutex<Option<ActiveSession>>);
 
-/// Most recent non-empty final transcript of this app run, for the
-/// tray "Copy Latest Transcript" action and its global hotkey.
-#[derive(Default)]
-pub struct LatestTranscript(pub Mutex<String>);
-
-/// Copy the latest final transcript to the system clipboard. Like insertion,
-/// the pasteboard write runs on the application main queue: on macOS the
-/// pasteboard is AppKit state that misbehaves on worker threads.
+/// The main window owns persistent transcript history, including deletions.
 pub fn copy_latest(app: &AppHandle) {
-    let text = app
-        .state::<LatestTranscript>()
-        .0
-        .lock()
-        .map(|t| t.clone())
-        .unwrap_or_default();
-    if text.is_empty() {
-        emit(
-            app,
-            json!({"kind": "error", "message": "No transcript to copy yet."}),
-        );
-        return;
-    }
-    let main_app = app.clone();
-    let scheduled = app.run_on_main_thread(move || match whispr_insert::copy_to_clipboard(&text) {
-        Ok(()) => emit(&main_app, json!({"kind": "copied", "text": text})),
-        Err(e) => emit(
-            &main_app,
-            json!({"kind": "error", "message": format!("copy failed: {e}")}),
-        ),
-    });
-    if let Err(e) = scheduled {
-        emit(
-            app,
-            json!({"kind": "error", "message": format!("cannot schedule copy: {e}")}),
-        );
-    }
+    let _ = app.emit_to("main", EVENT, json!({"kind": "copy-latest"}));
 }
 
 /// Dictation lifecycle as reflected in the tray icon, so the user can tell
@@ -156,20 +128,21 @@ pub fn toggle(app: &AppHandle) -> Result<bool, String> {
     let state = app.state::<DictationState>();
     let mut guard = state.0.lock().unwrap();
     if let Some(mut session) = guard.take() {
+        emit(
+            app,
+            json!({"kind": "status", "session": session.id, "recording": false, "pending": true}),
+        );
+        // The final transcript is still on its way; show that in the tray.
+        set_tray_status(app, TrayStatus::Transcribing);
         if let Some(tx) = session.stop_tx.take() {
             let _ = tx.send(());
         }
         session.capture.stop();
-        emit(app, json!({"kind": "status", "recording": false}));
-        // The final transcript is still on its way; show that in the tray.
-        set_tray_status(app, TrayStatus::Transcribing);
         Ok(false)
     } else {
         match start(app) {
             Ok(session) => {
                 *guard = Some(session);
-                emit(app, json!({"kind": "status", "recording": true}));
-                set_tray_status(app, TrayStatus::Recording);
                 Ok(true)
             }
             Err(e) => {
@@ -209,6 +182,13 @@ fn start(app: &AppHandle) -> Result<ActiveSession, String> {
         show_hud(app);
     }
 
+    // Publish the session before a fast connection failure can reach the UI.
+    emit(
+        app,
+        json!({"kind": "status", "session": id, "recording": true}),
+    );
+    set_tray_status(app, TrayStatus::Recording);
+
     // Streaming task: audio out, transcripts in.
     let url = cfg.gateway_url.clone();
     let stream_app = app.clone();
@@ -216,7 +196,7 @@ fn start(app: &AppHandle) -> Result<ActiveSession, String> {
         if let Err(e) = stream_utterance(&url, start_msg, audio_rx, stop_rx, events_tx).await {
             emit(
                 &stream_app,
-                json!({"kind": "error", "message": e.to_string()}),
+                json!({"kind": "error", "session": id, "message": e.to_string()}),
             );
             // A connection/protocol failure otherwise leaves the capture
             // thread and session state alive until the user toggles again.
@@ -232,10 +212,13 @@ fn start(app: &AppHandle) -> Result<ActiveSession, String> {
         while let Some(event) = events_rx.recv().await {
             match event {
                 StreamEvent::Ready => {
-                    emit(&event_app, json!({"kind": "ready"}));
+                    emit(&event_app, json!({"kind": "ready", "session": id}));
                 }
                 StreamEvent::Partial(text) => {
-                    emit(&event_app, json!({"kind": "partial", "text": text}));
+                    emit(
+                        &event_app,
+                        json!({"kind": "partial", "session": id, "text": text}),
+                    );
                 }
                 StreamEvent::Final {
                     text,
@@ -243,30 +226,29 @@ fn start(app: &AppHandle) -> Result<ActiveSession, String> {
                     duration_ms,
                 } => {
                     let final_text = snippets.expand(&text);
-                    if !final_text.is_empty() {
-                        if let Ok(mut latest) = event_app.state::<LatestTranscript>().0.lock() {
-                            *latest = final_text.clone();
-                        }
-                    }
                     emit(
                         &event_app,
                         json!({
                             "kind": "final",
+                            "session": id,
                             "text": final_text,
                             "raw_text": raw_text,
                             "duration_ms": duration_ms
                         }),
                     );
                     finish_session(&event_app, id);
+                    if !is_latest_session(id) {
+                        break;
+                    }
                     if !final_text.is_empty() {
-                        match insert_text(&event_app, final_text.clone(), insert_method).await {
+                        match insert_text(&event_app, final_text, insert_method, Some(id)).await {
                             Ok(via) => emit(
                                 &event_app,
-                                json!({"kind": "inserted", "via": format!("{via:?}")}),
+                                json!({"kind": "inserted", "session": id, "via": format!("{via:?}")}),
                             ),
                             Err(e) => emit(
                                 &event_app,
-                                json!({"kind": "error", "message": format!("insertion failed: {e}")}),
+                                json!({"kind": "error", "session": id, "message": format!("insertion failed: {e}")}),
                             ),
                         }
                     }
@@ -279,12 +261,21 @@ fn start(app: &AppHandle) -> Result<ActiveSession, String> {
                             hide_hud(&event_app);
                         }
                     }
+                    break;
                 }
                 StreamEvent::Error(message) => {
-                    emit(&event_app, json!({"kind": "error", "message": message}));
+                    emit(
+                        &event_app,
+                        json!({"kind": "error", "session": id, "message": message}),
+                    );
                     finish_session(&event_app, id);
+                    break;
                 }
                 StreamEvent::Closed => {
+                    emit(
+                        &event_app,
+                        json!({"kind":"error", "session":id, "message":"Connection closed before final transcript."}),
+                    );
                     finish_session(&event_app, id);
                 }
             }
@@ -305,7 +296,10 @@ fn start(app: &AppHandle) -> Result<ActiveSession, String> {
             if !active {
                 break;
             }
-            emit(&level_app, json!({"kind": "level", "value": level.level()}));
+            emit(
+                &level_app,
+                json!({"kind": "level", "session": id, "value": level.level()}),
+            );
         }
     });
 
@@ -335,7 +329,10 @@ fn finish_session(app: &AppHandle, id: u64) {
             session.capture.stop();
         }
     }
-    emit(app, json!({"kind": "status", "recording": false}));
+    emit(
+        app,
+        json!({"kind": "status", "session": id, "recording": false}),
+    );
     set_tray_status(app, TrayStatus::Idle);
 }
 

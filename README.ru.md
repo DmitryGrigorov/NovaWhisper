@@ -143,6 +143,7 @@ Windows/CUDA, настройку macOS Apple Silicon, системные пак�
 
 ```sh
 cargo test --workspace
+node --test apps/desktop/tests/ui.test.cjs  # Только для тестов интерфейса нужен Node.js 20+
 cd server/gateway && ./.venv/bin/python -m pytest
 ```
 

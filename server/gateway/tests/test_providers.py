@@ -2,8 +2,8 @@ import sys
 from types import SimpleNamespace
 
 import app.providers as providers
-from app.providers import create_session, resolve_provider_name
 import app.providers.whisper_local as whisper_local
+from app.providers import create_session, resolve_provider_name
 from app.providers.whisper_local import _create_model
 from app.providers.whisper_mlx import WhisperMlxSession, model_name
 
@@ -110,7 +110,10 @@ def test_model_follows_the_settings(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
     monkeypatch.setattr(whisper_local, "_MODELS", {})
-    monkeypatch.setattr(whisper_local, "_configure_windows_cuda_dlls", lambda: None)
+    def unexpected_cuda_setup():
+        raise AssertionError("CPU must not depend on NVIDIA packages")
+
+    monkeypatch.setattr(whisper_local, "_configure_windows_cuda_dlls", unexpected_cuda_setup)
     monkeypatch.setenv("WHISPR_WHISPER_DEVICE", "cpu")
     monkeypatch.setenv("WHISPR_WHISPER_COMPUTE", "int8")
 
@@ -122,3 +125,15 @@ def test_model_follows_the_settings(monkeypatch):
     distil = whisper_local.load_model()
     assert distil is not small
     assert created == [("small", "cpu", "int8"), ("distil-large-v3.5", "cpu", "int8")]
+
+
+def test_auto_without_nvidia_wheels(monkeypatch):
+    monkeypatch.setitem(sys.modules, "nvidia", None)
+    configure = whisper_local._configure_windows_cuda_dlls
+    configure.cache_clear()
+    try:
+        configure()
+        configure()
+        assert configure.cache_info().hits == 1
+    finally:
+        configure.cache_clear()

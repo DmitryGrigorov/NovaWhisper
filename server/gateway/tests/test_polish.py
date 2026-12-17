@@ -5,6 +5,10 @@ def test_removes_fillers():
     assert apply_rules("um hello uh world") == "Hello world."
 
 
+def test_russian_fillers_leave_words_and_units_intact():
+    assert apply_rules("Эээ, толщина ммм 5 мм") == "Толщина 5 мм."
+
+
 def test_collapses_stutters():
     assert apply_rules("the the meeting is is at noon") == "The meeting is at noon."
 

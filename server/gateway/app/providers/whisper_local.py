@@ -16,6 +16,7 @@ import asyncio
 import logging
 import os
 import threading
+from functools import cache
 
 from .base import SttSession
 
@@ -30,6 +31,7 @@ _MODEL_LOCK = threading.Lock()
 _DLL_HANDLES: list[object] = []
 
 
+@cache
 def _configure_windows_cuda_dlls() -> None:
     """Expose CUDA DLLs installed by the optional NVIDIA PyPI packages.
 
@@ -40,7 +42,11 @@ def _configure_windows_cuda_dlls() -> None:
     if os.name != "nt" or not hasattr(os, "add_dll_directory"):
         return
 
-    import nvidia
+    try:
+        import nvidia
+    except ModuleNotFoundError:
+        # CPU-only installs and machines with system CUDA have no NVIDIA wheel.
+        return
 
     nvidia_root = next(iter(nvidia.__path__))
     dll_dirs = []
@@ -90,13 +96,14 @@ def _create_model(model_class, name: str, device: str, compute: str):
 def load_model():
     """Load (and cache) the WhisperModel. Blocking — call off the event loop.
     The first call downloads the model weights."""
-    _configure_windows_cuda_dlls()
-    from faster_whisper import WhisperModel
-
     key = _model_config()
     with _MODEL_LOCK:
         if key not in _MODELS:
             name, device, compute = key
+            if device != "cpu":
+                _configure_windows_cuda_dlls()
+            from faster_whisper import WhisperModel
+
             logger.info("loading whisper model %s (device=%s, compute=%s)", name, device, compute)
             _MODELS[key] = _create_model(WhisperModel, name, device, compute)
             logger.info("whisper model ready")
